@@ -1,4 +1,5 @@
 import type { clientSupabase } from "@/lib/supabase/serveur";
+import { ActualisationAuto } from "./ActualisationAuto";
 import { EntetePage } from "./EntetePage";
 import { GuidageTournee } from "./GuidageTournee";
 import { aujourdhuiParis, dateFr } from "@/lib/echeances";
@@ -23,6 +24,8 @@ export async function EspaceChauffeur({ supabase, userId }: { supabase: Awaited<
 
   return (
     <>
+      {/* Les changements du dirigeant (arrêt ajouté, nouvel ordre) apparaissent sans recharger. */}
+      <ActualisationAuto />
       {/* Notes de frais et messages sont dans le menu (en bas sur téléphone). */}
       <EntetePage titre="Ma tournée" sous="Vos arrêts, dans l'ordre de passage. « Y aller » ouvre le guidage." />
       {tournees.length === 0 && <section className="panel pad"><p className="note vide">Aucune tournée ne vous est confiée pour aujourd&apos;hui ni pour les jours à venir.</p></section>}
