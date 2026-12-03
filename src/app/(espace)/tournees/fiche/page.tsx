@@ -6,9 +6,9 @@ import { clientSupabase } from "@/lib/supabase/serveur";
 import { dateFr } from "@/lib/echeances";
 import { dureeFr, enRetard, type ModeArrivee } from "@/lib/tournees";
 import { nf1 } from "@/lib/format";
-import { IconeAjouter, IconeDescendre, IconeGuidage, IconeHorloge, IconeMoins, IconeMonter, IconeSupprimer } from "@/lib/icones";
+import { IconeAjouter, IconeDescendre, IconeFait, IconeGuidage, IconeHorloge, IconeMoins, IconeMonter, IconeSupprimer } from "@/lib/icones";
 import { lienGuidage } from "@/lib/equipe";
-import { changerAvant, changerColis, corrigerArret, deplacerArret, supprimerArret, supprimerTournee } from "../actions";
+import { changerAvant, changerColis, corrigerArret, deplacerArret, supprimerArret, supprimerTournee, validerArret } from "../actions";
 import { AjoutAdresses } from "./AjoutAdresses";
 import { BoutonOptimiser } from "./BoutonOptimiser";
 import { ChoixChauffeur } from "./ChoixChauffeur";
@@ -117,6 +117,9 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/tournees/fich
                           <input type="hidden" name="id" value={a.id} />
                           <div className="box"><input name="adresse" required maxLength={300} defaultValue={a.adresse} aria-label={"Corriger l'adresse " + (i + 1)} /></div>
                           <button type="submit" className="discret">Corriger</button>
+                          {etat === "warn" && (
+                            <button type="submit" formAction={validerArret} formNoValidate className="discret" aria-label={"C'est la bonne adresse, arrêt " + n}><IconeFait />C&apos;est la bonne</button>
+                          )}
                         </form>
                       )}
                     </div>

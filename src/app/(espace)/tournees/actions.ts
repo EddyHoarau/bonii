@@ -194,6 +194,17 @@ export async function corrigerArret(form: FormData) {
   refresh();
 }
 
+/** Le dirigeant confirme qu'une adresse signalée « à vérifier » est la bonne. La position ne change pas, le calcul reste valable. */
+export async function validerArret(form: FormData) {
+  const id = String(form.get("id") ?? "");
+  if (!FORMAT_ID.test(id)) return;
+  const { supabase, entrepriseId } = await entrepriseDuDirigeant();
+  if (!entrepriseId) return;
+  // Une adresse introuvable n'a pas de position : il n'y a rien à valider.
+  await supabase.from("arrets").update({ fiable: true }).eq("id", id).not("lat", "is", null);
+  refresh();
+}
+
 export async function supprimerArret(form: FormData) {
   const id = String(form.get("id") ?? "");
   if (!FORMAT_ID.test(id)) return;
