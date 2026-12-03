@@ -162,6 +162,25 @@ begin
   end;
   update public.arrets set ordre = 2 where tournee_id = ta; get diagnostics n = row_count;
   if n <> 1 then raise exception 'ÉCHEC : A ne peut pas modifier son propre arrêt'; end if;
+  -- 0014 : une tournée renvoyée avec le même numéro d'envoi est refusée ; un numéro d'envoi déjà inscrit aussi.
+  insert into public.tournees (entreprise_id, nom, depart, depart_lat, depart_lon, envoi) values (ea, 'Envoi A', 'Dépôt A', 48.69, 6.18, '00000000-0000-4000-8000-000000000014');
+  begin
+    insert into public.tournees (entreprise_id, nom, depart, depart_lat, depart_lon, envoi) values (ea, 'Envoi A', 'Dépôt A', 48.69, 6.18, '00000000-0000-4000-8000-000000000014');
+    raise exception 'ÉCHEC : une tournée renvoyée a été créée deux fois';
+  exception when unique_violation then null;
+  end;
+  delete from public.tournees where nom = 'Envoi A';
+  insert into public.envois (envoi) values ('00000000-0000-4000-8000-000000000014');
+  begin
+    insert into public.envois (envoi) values ('00000000-0000-4000-8000-000000000014');
+    raise exception 'ÉCHEC : un ajout d''adresses renvoyé a été inscrit deux fois';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.envois (user_id, envoi) values (b, gen_random_uuid());
+    raise exception 'ÉCHEC : A a inscrit un numéro d''envoi au nom de B';
+  exception when insufficient_privilege then null;
+  end;
 
   -- A travaille normalement chez lui.
   update public.profils_couts set salaire = 3100 where entreprise_id = ea; get diagnostics n = row_count;
@@ -290,6 +309,12 @@ begin
     raise exception 'ÉCHEC : B a écrit dans un fil de A';
   exception when insufficient_privilege then null;
   end;
+  -- 0014 : B ne voit ni ne retire les numéros d'envoi de A ; le même numéro reste libre pour lui.
+  select count(*) into n from public.envois; if n <> 0 then raise exception 'ÉCHEC : B voit les numéros d''envoi de A'; end if;
+  delete from public.envois where user_id = a; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'ÉCHEC : B a retiré un numéro d''envoi de A'; end if;
+  insert into public.envois (envoi) values ('00000000-0000-4000-8000-000000000014');
+  insert into public.tournees (entreprise_id, nom, depart, depart_lat, depart_lon, envoi) values (eb, 'Envoi B', 'Dépôt B', 49.12, 6.17, '00000000-0000-4000-8000-000000000014');
   execute 'reset role';
 
   -- 0010 et 0011 : arrêts livrés ou absents. Seuls le chauffeur de la tournée et le dirigeant de l'entreprise les marquent.
@@ -381,6 +406,11 @@ begin
   begin
     select count(*) into n from public.entreprises;
     raise exception 'ÉCHEC : un visiteur non connecté lit les entreprises';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    select count(*) into n from public.envois;
+    raise exception 'ÉCHEC : un visiteur non connecté lit les numéros d''envoi';
   exception when insufficient_privilege then null;
   end;
   execute 'reset role';

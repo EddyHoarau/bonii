@@ -6,10 +6,12 @@ import { creerTournee } from "./actions";
 
 export function FormulaireTournee({ aujourdhui, depart }: { aujourdhui: string; depart: string }) {
   const [etat, action, enCours] = useActionState(creerTournee, null);
+  // Un numéro par envoi : si Next renvoie le formulaire au retour du réseau, la base refuse une seconde tournée.
+  const envoyer = (form: FormData) => { form.set("envoi", crypto.randomUUID()); action(form); };
   const v = (cle: string, defaut: string) => etat?.saisie[cle] ?? defaut;
   const [mode, setMode] = useState(v("arrivee_mode", "depart"));
   return (
-    <form action={action} className="stack-form">
+    <form action={envoyer} className="stack-form">
       {/* Adresses déjà signalées comme douteuses : un second envoi sans changement vaut confirmation. */}
       <input type="hidden" name="confirme" value={etat?.saisie.confirme ?? ""} />
       <div className="fields">

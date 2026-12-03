@@ -124,8 +124,9 @@ pages, mises à jour et envois attendent le retour du réseau puis partent seuls
 l'envoi a atteint le serveur mais avant sa réponse, Next le renvoie et l'action est faite deux fois.
 Sans effet pour « Livré » / « Absent ». Les notes de frais et les messages portent un numéro
 d'envoi tiré par le navigateur, unique par personne (`0013_envois_uniques.sql`) : le second envoi est
-refusé par la base et l'écran dit « envoyé ». Doublon encore possible pour un ajout d'adresses ou une
-nouvelle tournée (côté dirigeant).
+refusé par la base et l'écran dit « envoyé ». Même chose pour une nouvelle tournée (le dirigeant arrive
+sur celle déjà créée) et pour un ajout d'adresses : son numéro est inscrit dans la table `envois` avant
+d'écrire, et un renvoi ne double ni les arrêts ni les colis (`0014_envois_tournees.sql`).
 
 Recalcul en cours de tournée : les arrêts livrés ou absents ne partent plus chez Google et gardent
 leur place en tête de liste. Le jour même, après l'heure de départ, le calcul repart du dernier

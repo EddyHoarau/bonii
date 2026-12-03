@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { clientSupabase, entrepriseDuDirigeant } from "@/lib/supabase/serveur";
 import { aujourdhuiParis } from "@/lib/echeances";
+import { dejaEnvoye, lireEnvoi } from "@/lib/equipe";
 import { MAX_ARRETS, MAX_PHOTOS, RETENTION_JOURS, cleAdresse, lignesAdresses, etatLivraison, lireOptimisation, lireTournee, regrouperAdresses, reprise, requeteOptimisation, type EtatLivraison, type ModeArrivee } from "@/lib/tournees";
 import { geocoderTout, lirePhotosIA, ordreDePassage } from "@/lib/services";
 
@@ -31,6 +32,7 @@ export async function creerTournee(_: EtatTournee, form: FormData): Promise<Etat
   // Tout est relu ici : une action serveur peut recevoir n'importe quoi.
   const lu = lireTournee((c) => saisie[c]);
   if ("erreur" in lu) return echec(lu.erreur);
+  const envoi = lireEnvoi(form.get("envoi"));
 
   const { supabase, entrepriseId } = await entrepriseDuDirigeant();
   if (!entrepriseId) return echec(REFUS);
@@ -55,13 +57,19 @@ export async function creerTournee(_: EtatTournee, form: FormData): Promise<Etat
   // (en plus de la purge de nuit de la migration 0006, si elle est programmée).
   const limite = new Date(Date.parse(aujourdhuiParis()) - RETENTION_JOURS * 86_400_000).toISOString().slice(0, 10);
   await supabase.from("tournees").delete().eq("entreprise_id", entrepriseId).lt("jour", limite);
+  await supabase.from("envois").delete().lt("cree_le", limite); // RLS : seulement les numéros du dirigeant
 
   const { data, error } = await supabase.from("tournees")
     .insert({
-      entreprise_id: entrepriseId, ...lu.fiche, depart: depart.reconnue || lu.fiche.depart, depart_lat: depart.lat, depart_lon: depart.lon,
+      entreprise_id: entrepriseId, envoi, ...lu.fiche, depart: depart.reconnue || lu.fiche.depart, depart_lat: depart.lat, depart_lon: depart.lon,
       ...(lu.fiche.arrivee && arrivee ? { arrivee: arrivee.reconnue || lu.fiche.arrivee, arrivee_lat: arrivee.lat, arrivee_lon: arrivee.lon } : {}),
     })
     .select("id").maybeSingle();
+  // Tournée renvoyée par Next au retour du réseau : elle existe déjà, on y va.
+  if (error && dejaEnvoye(envoi, error)) {
+    const { data: deja } = await supabase.from("tournees").select("id").eq("entreprise_id", entrepriseId).eq("envoi", envoi!).maybeSingle();
+    if (deja) redirect("/tournees/fiche?id=" + deja.id);
+  }
   if (error || !data) return echec("Enregistrement impossible" + (error ? " : " + error.message : "."));
   redirect("/tournees/fiche?id=" + data.id);
 }
@@ -95,7 +103,7 @@ export async function lirePhotos(form: FormData): Promise<{ adresses: string[] }
 }
 
 /** Ajoute à la tournée les adresses vérifiées (une par ligne) et cherche leur position. */
-export async function ajouterAdresses(tourneeId: string, texte: string): Promise<Retour> {
+export async function ajouterAdresses(tourneeId: string, texte: string, envoi?: unknown): Promise<Retour> {
   if (typeof tourneeId !== "string" || !FORMAT_ID.test(tourneeId) || typeof texte !== "string") return { ok: false, message: "Tournée introuvable. Rechargez la page." };
   const groupes = regrouperAdresses(texte.slice(0, 60_000));
   if (groupes.length === 0) return { ok: false, message: "Saisissez au moins une adresse, une par ligne." };
@@ -116,6 +124,13 @@ export async function ajouterAdresses(tourneeId: string, texte: string): Promise
 
   const positions = nouvelles.length ? await geocoderTout(nouvelles.map((g) => g.adresse)) : [];
   if (!positions) return { ok: false, message: PANNE_ADRESSES };
+  // Numéro inscrit avant d'écrire : un ajout renvoyé par Next au retour du réseau ne double pas les colis.
+  // shortcut: si le serveur s'arrête net entre l'inscription et l'écriture, le renvoi dit « ajoutées » à tort ; rare, visible sur la fiche.
+  const numero = lireEnvoi(envoi);
+  if (numero) {
+    const { error } = await supabase.from("envois").insert({ envoi: numero });
+    if (error) return dejaEnvoye(numero, error) ? { ok: true, message: "Adresses ajoutées." } : { ok: false, message: "Enregistrement impossible : " + error.message };
+  }
   const suite = Math.max(0, ...deja.map((a) => a.ordre));
   const envois = [
     ...enPlus.map((g) => { const a = parAdresse.get(cleAdresse(g.adresse))!; return supabase.from("arrets").update({ colis: Math.min(999, a.colis + g.colis), livre_le: null, absent_le: null }).eq("id", a.id); }),
@@ -125,7 +140,10 @@ export async function ajouterAdresses(tourneeId: string, texte: string): Promise
     }))] : []),
   ];
   const erreur = (await Promise.all(envois)).find((r) => r.error)?.error;
-  if (erreur) return { ok: false, message: "Enregistrement impossible : " + erreur.message };
+  if (erreur) {
+    if (numero) await supabase.from("envois").delete().eq("envoi", numero);
+    return { ok: false, message: "Enregistrement impossible : " + erreur.message };
+  }
   await perimer(supabase, tourneeId);
   refresh();
   const colis = groupes.reduce((n, g) => n + g.colis, 0), douteuses = positions.filter((p) => !p?.fiable).length;

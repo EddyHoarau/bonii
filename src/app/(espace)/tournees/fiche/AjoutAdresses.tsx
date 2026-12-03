@@ -46,7 +46,8 @@ export function AjoutAdresses({ tourneeId }: { tourneeId: string }) {
   };
 
   const ajouter = () => lancer(async () => {
-    const r = await ajouterAdresses(tourneeId, texte);
+    // Un numéro par envoi : si Next renvoie l'ajout au retour du réseau, il n'est pas fait deux fois.
+    const r = await ajouterAdresses(tourneeId, texte, crypto.randomUUID());
     setMessage({ ok: r.ok, texte: r.message });
     if (r.ok) setTexte("");
   });
