@@ -114,7 +114,8 @@ quand personne ne peut réceptionner. L'heure s'affiche des deux côtés, le ré
 absents à replacer, et Google Maps ne reçoit plus que les arrêts restants. Le chauffeur ne peut
 changer que ces heures, par la fonction `marquer_arret` (migrations `0010_arrets_livres.sql`,
 `0011_arrets_absents.sql`, puis `0012_retrait_cocher_arret.sql` une fois la nouvelle version en
-ligne). Le dirigeant voit les livraisons en rechargeant la page.
+ligne). La fiche de la tournée se met à jour seule toutes les 20 secondes tant qu'elle est
+affichée (et dès qu'on y revient) : le dirigeant voit les livraisons sans recharger.
 
 Recalcul en cours de tournée : les arrêts livrés ou absents ne partent plus chez Google et gardent
 leur place en tête de liste. Le jour même, après l'heure de départ, le calcul repart du dernier

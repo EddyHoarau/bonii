@@ -13,6 +13,7 @@ import { AjoutAdresses } from "./AjoutAdresses";
 import { BoutonOptimiser } from "./BoutonOptimiser";
 import { ChoixChauffeur } from "./ChoixChauffeur";
 import { BoutonsLivraison } from "@/components/BoutonsLivraison";
+import { ActualisationAuto } from "@/components/ActualisationAuto";
 import { EntetePage } from "@/components/EntetePage";
 import { GuidageTournee } from "@/components/GuidageTournee";
 
@@ -70,6 +71,8 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/tournees/fich
 
   return (
     <>
+      {/* Les livraisons du chauffeur apparaissent sans recharger la page. */}
+      <ActualisationAuto />
       <EntetePage titre={tournee.nom} sous={<>{dateFr(tournee.jour)}, départ à {tournee.heure_depart.slice(0, 5)} de {tournee.depart}, {FIN[tournee.arrivee_mode](tournee)}. {nf1(tournee.minutes_par_colis)} min par colis.</>} />
       <section className="panel pad">
         <h2>Chauffeur et arrêts</h2>
