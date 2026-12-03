@@ -5,7 +5,7 @@ import { marquerArret } from "@/app/(espace)/tournees/actions";
 import { IconeFait, IconeFermer, IconeRetablir } from "@/lib/icones";
 import type { EtatLivraison } from "@/lib/tournees";
 
-/** « Livré » et « Absent » sur un arrêt à livrer, « Annuler » sinon. Prévient si le réseau manque. */
+/** « Livré » et « Absent » sur un arrêt à livrer, « Annuler » sinon. Sans réseau, l'envoi attend son retour (mode offline de Next). */
 export function BoutonsLivraison({ arretId, etat, numero }: { arretId: string; etat: EtatLivraison; numero: number }) {
   const [enCours, demarrer] = useTransition();
   const [erreur, setErreur] = useState<string | null>(null);
@@ -15,7 +15,7 @@ export function BoutonsLivraison({ arretId, etat, numero }: { arretId: string; e
       const r = await marquerArret(arretId, nouvel);
       if (!r.ok) setErreur(r.message);
     } catch {
-      setErreur("Pas de réseau : rien n'est enregistré. Réessayez dans un instant.");
+      setErreur("Envoi impossible : rien n'est enregistré. Réessayez dans un instant.");
     }
   });
   return (

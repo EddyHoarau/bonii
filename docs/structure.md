@@ -118,6 +118,13 @@ ligne). La fiche de la tournée et l'écran « Ma tournée » du chauffeur se me
 toutes les 20 secondes tant qu'ils sont affichés (et dès qu'on y revient) : chacun voit les
 changements de l'autre sans recharger. Environ 4 Ko par mise à jour pour 3 arrêts.
 
+Hors connexion (option expérimentale `useOffline` de Next, dans `next.config.ts`) : sans réseau,
+pages, mises à jour et envois attendent le retour du réseau puis partent seuls ; un bandeau
+« Hors connexion » le dit en haut de chaque écran. Risque connu : si le réseau tombe après que
+l'envoi a atteint le serveur mais avant sa réponse, Next le renvoie et l'action est faite deux fois.
+Sans effet pour « Livré » / « Absent » ; doublon possible pour une note de frais, un message, un
+ajout d'adresses ou une nouvelle tournée.
+
 Recalcul en cours de tournée : les arrêts livrés ou absents ne partent plus chez Google et gardent
 leur place en tête de liste. Le jour même, après l'heure de départ, le calcul repart du dernier
 arrêt marqué (à défaut du dépôt), à l'heure du calcul ; un « livrer avant » déjà dépassé passe alors

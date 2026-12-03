@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { BandeauHorsConnexion } from "@/components/BandeauHorsConnexion";
 import { Menu, FilAriane } from "@/components/Menu";
 import { clientSupabase, estAdmin } from "@/lib/supabase/serveur";
 import { aujourdhuiParis } from "@/lib/echeances";
@@ -12,6 +13,7 @@ export default function EspaceConnecte({ children }: { children: React.ReactNode
     <div className="coque">
       <Suspense fallback={<nav className="panneau" aria-hidden="true" />}><Navigation /></Suspense>
       <main className="contenu">
+        <BandeauHorsConnexion />
         <FilAriane />
         {children}
       </main>

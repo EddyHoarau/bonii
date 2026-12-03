@@ -151,6 +151,7 @@ a.lien { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
 .connexion { max-width: 520px; }
 .stack-form { display: flex; flex-direction: column; gap: 14px; }
 .alerte { color: var(--warn); font-size: 14px; margin: 0 0 12px; }
+.hors-connexion { position: sticky; top: 0; z-index: 20; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, #fff); color: var(--warn); font-size: 14px; font-weight: 600; }
 .stack-form .alerte { margin: 0; }
 
 /* Simulations enregistrées */
