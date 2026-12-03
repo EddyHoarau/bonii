@@ -51,6 +51,19 @@ describe("lireGeocodage", () => {
     expect(lireGeocodage(trouve(0.95))).toEqual({ lat: 48.69, lon: 6.18, reconnue: "8 Place Stanislas 54000 Nancy", fiable: true });
     expect(lireGeocodage(trouve(0.4))?.fiable).toBe(false);
   });
+  it("alerte quand la rue ou le code postal trouvés ne sont pas ceux tapés, même avec un bon score", () => {
+    const rep = (label: string, street: string, postcode = "54000") =>
+      ({ features: [{ geometry: { coordinates: [6.18, 48.69] }, properties: { label, street, postcode, housenumber: label.split(" ")[0], type: "housenumber", score: 0.74 } }] });
+    expect(lireGeocodage(rep("1 Rue de la Côte 54000 Nancy", "Rue de la Côte"), "1 rue de la Gare 54000 Nancy")?.fiable).toBe(false);
+    expect(lireGeocodage(rep("12 Rue Saint Dizier 54000 Nancy", "Rue Saint Dizier"), "12 rue St-Dizier 54000 Nancy")?.fiable).toBe(true);
+    expect(lireGeocodage(rep("4 Boulevard Foch 54000 Nancy", "Boulevard Foch"), "4 bd foch nancy")?.fiable).toBe(true);
+    expect(lireGeocodage(rep("3 Rue de l'Église 54100 Nancy", "Rue de l'Église", "54100"), "3 rue de l'eglise 54000 Nancy")?.fiable).toBe(false);
+    const place = { features: [{ geometry: { coordinates: [6.18, 48.69] }, properties: { label: "Place Stanislas 54000 Nancy", name: "Place Stanislas", type: "street", postcode: "54000", score: 0.97 } }] };
+    expect(lireGeocodage(place, "Place Stanislas 54000 Nancy")?.fiable).toBe(true);
+    // Numéro tapé mais rue seule trouvée : la position serait le milieu de la rue.
+    expect(lireGeocodage(place, "8 place Stanislas 54000 Nancy")?.fiable).toBe(false);
+    expect(lireGeocodage(rep("12 bis Rue Saint Dizier 54000 Nancy", "Rue Saint Dizier"), "12bis rue Saint-Dizier 54000 Nancy")?.fiable).toBe(true);
+  });
   it("renvoie null quand rien n'est trouvé", () => {
     expect(lireGeocodage({ features: [] })).toBeNull();
     expect(lireGeocodage(null)).toBeNull();

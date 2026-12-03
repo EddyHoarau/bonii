@@ -40,6 +40,16 @@ export async function creerTournee(_: EtatTournee, form: FormData): Promise<Etat
   const [depart, arrivee] = positions;
   if (!depart) return echec("Adresse de départ introuvable. Indiquez le numéro, la rue, le code postal et la ville.");
   if (lu.fiche.arrivee && !arrivee) return echec("Adresse d'arrivée introuvable. Indiquez le numéro, la rue, le code postal et la ville.");
+  // Adresse comprise autrement que tapée : on la montre et on ne crée la tournée qu'au second envoi, sans changement.
+  const douteuses = [
+    !depart.fiable && "l'adresse de départ est comprise comme « " + depart.reconnue + " »",
+    arrivee && !arrivee.fiable && "l'adresse d'arrivée est comprise comme « " + arrivee.reconnue + " »",
+  ].filter(Boolean);
+  // Pas de retour à la ligne : le navigateur le transforme à l'envoi du formulaire.
+  const verifiees = lu.fiche.depart + " | " + (lu.fiche.arrivee ?? "");
+  if (douteuses.length && String(form.get("confirme") ?? "") !== verifiees) {
+    return { ok: false, message: "À vérifier : " + douteuses.join(" et ") + ". Corrigez, ou cliquez à nouveau sur « Créer la tournée » si c'est bon.", saisie: { ...saisie, confirme: verifiees } };
+  }
 
   // Données personnelles : les tournées de plus de 7 jours de l'entreprise sont effacées ici, arrêts compris
   // (en plus de la purge de nuit de la migration 0006, si elle est programmée).

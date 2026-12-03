@@ -10,6 +10,8 @@ export function FormulaireTournee({ aujourdhui, depart }: { aujourdhui: string; 
   const [mode, setMode] = useState(v("arrivee_mode", "depart"));
   return (
     <form action={action} className="stack-form">
+      {/* Adresses déjà signalées comme douteuses : un second envoi sans changement vaut confirmation. */}
+      <input type="hidden" name="confirme" value={etat?.saisie.confirme ?? ""} />
       <div className="fields">
         <div className="field">
           <label htmlFor="to-nom">Nom</label>

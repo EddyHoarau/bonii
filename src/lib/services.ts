@@ -52,7 +52,7 @@ async function geocoder(adresse: string): Promise<Position | null> {
   // 400 : le service juge la demande incompréhensible (trop courte, par exemple). C'est une adresse introuvable, pas une panne.
   if (reponse.status === 400) return null;
   if (!reponse.ok) throw new Error("géocodage " + reponse.status);
-  return lireGeocodage(await reponse.json());
+  return lireGeocodage(await reponse.json(), adresse);
 }
 
 /** Géocode une liste par paquets de 10 (le service accepte 50 demandes par seconde). Null si le service ne répond pas. */

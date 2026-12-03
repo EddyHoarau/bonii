@@ -83,13 +83,40 @@ export function lireLecture(reponse: unknown): { adresses: string[] } | { erreur
 
 export type Position = { lat: number; lon: number; reconnue: string; fiable: boolean };
 
+// Abréviations courantes, pour ne pas alerter sur « bd Foch » compris comme « Boulevard Foch ».
+const ABREVIATIONS: Record<string, string> = {
+  r: "rue", av: "avenue", ave: "avenue", bd: "boulevard", bld: "boulevard", bvd: "boulevard", pl: "place", ch: "chemin", che: "chemin",
+  imp: "impasse", all: "allee", rte: "route", fbg: "faubourg", qu: "quai", sq: "square", st: "saint", ste: "sainte", gal: "general", mal: "marechal",
+};
+const PETITS_MOTS = new Set(["de", "du", "des", "la", "le", "les", "l", "d", "et", "a", "au", "aux", "en"]);
+const mots = (texte: string) => texte.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/[^a-z0-9]+/)
+  .filter(Boolean).map((m) => ABREVIATIONS[m] ?? m);
+
+/**
+ * Le service renvoie toujours sa meilleure proposition, même pour une autre rue : « 1 rue de la Gare » peut
+ * revenir « 1 Rue de la Côte » avec un bon score. On vérifie donc que la rue et le code postal trouvés
+ * figurent bien dans ce qui a été tapé.
+ */
+function memeAdresse(saisie: string, rue: string, codePostal: string, numero: string): boolean {
+  const tape = new Set(mots(saisie));
+  const codeTape = saisie.match(/\b\d{5}\b/)?.[0];
+  if (codeTape && codePostal && codeTape !== codePostal) return false;
+  // Numéro tapé mais absent ou différent : la position serait le milieu de la rue ou une autre maison.
+  const numeroTape = saisie.trim().match(/^\d{1,4}(?!\d)/)?.[0];
+  if (numeroTape && parseInt(numero, 10) !== parseInt(numeroTape, 10)) return false;
+  return mots(rue).filter((m) => !PETITS_MOTS.has(m)).every((m) => tape.has(m));
+}
+
 /** Premier résultat du géocodage (GeoJSON, coordonnées dans l'ordre longitude, latitude), ou null si rien. */
-export function lireGeocodage(reponse: unknown): Position | null {
-  const f = (reponse as { features?: { geometry?: { coordinates?: unknown[] }; properties?: { label?: unknown; score?: unknown } }[] } | null)?.features?.[0];
+export function lireGeocodage(reponse: unknown, saisie = ""): Position | null {
+  type Proprietes = { label?: unknown; score?: unknown; street?: unknown; name?: unknown; type?: unknown; postcode?: unknown; housenumber?: unknown };
+  const f = (reponse as { features?: { geometry?: { coordinates?: unknown[] }; properties?: Proprietes }[] } | null)?.features?.[0];
   const [lon, lat] = f?.geometry?.coordinates ?? [];
   if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  const score = typeof f?.properties?.score === "number" ? f.properties.score : 0;
-  return { lat, lon, reconnue: String(f?.properties?.label ?? ""), fiable: score >= SCORE_FIABLE };
+  const p = f?.properties ?? {};
+  const score = typeof p.score === "number" ? p.score : 0;
+  const rue = String(p.street ?? (p.type === "street" ? p.name ?? "" : ""));
+  return { lat, lon, reconnue: String(p.label ?? ""), fiable: score >= SCORE_FIABLE && memeAdresse(saisie, rue, String(p.postcode ?? ""), String(p.housenumber ?? "")) };
 }
 
 // ---------- Heures : la tournée est à l'heure de Paris, les services parlent en UTC ----------
