@@ -122,8 +122,10 @@ Hors connexion (option expérimentale `useOffline` de Next, dans `next.config.ts
 pages, mises à jour et envois attendent le retour du réseau puis partent seuls ; un bandeau
 « Hors connexion » le dit en haut de chaque écran. Risque connu : si le réseau tombe après que
 l'envoi a atteint le serveur mais avant sa réponse, Next le renvoie et l'action est faite deux fois.
-Sans effet pour « Livré » / « Absent » ; doublon possible pour une note de frais, un message, un
-ajout d'adresses ou une nouvelle tournée.
+Sans effet pour « Livré » / « Absent ». Les notes de frais et les messages portent un numéro
+d'envoi tiré par le navigateur, unique par personne (`0013_envois_uniques.sql`) : le second envoi est
+refusé par la base et l'écran dit « envoyé ». Doublon encore possible pour un ajout d'adresses ou une
+nouvelle tournée (côté dirigeant).
 
 Recalcul en cours de tournée : les arrêts livrés ou absents ne partent plus chez Google et gardent
 leur place en tête de liste. Le jour même, après l'heure de départ, le calcul repart du dernier

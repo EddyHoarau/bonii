@@ -21,6 +21,13 @@ export function lireNote(lire: (cle: string) => string): { fiche: Note } | { err
 }
 
 /** Message à envoyer : sans espaces autour, 2 000 caractères au plus. Null s'il est vide ou trop long. */
+const FORMAT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Numéro d'envoi tiré par le navigateur (migration 0013), ou null s'il manque ou n'en est pas un. */
+export const lireEnvoi = (v: unknown) => (typeof v === "string" && FORMAT_UUID.test(v) ? v : null);
+/** La base a refusé un second envoi portant le même numéro : le premier est déjà enregistré. */
+export const dejaEnvoye = (envoi: string | null, erreur: { code?: string; message: string }) =>
+  envoi !== null && erreur.code === "23505" && erreur.message.includes("_envoi_idx");
+
 export function lireMessage(texte: unknown): string | null {
   const t = typeof texte === "string" ? texte.trim() : "";
   return t.length >= 1 && t.length <= 2000 ? t : null;

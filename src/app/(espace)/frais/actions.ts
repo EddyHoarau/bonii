@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { membreConnecte } from "@/lib/supabase/serveur";
-import { estStatutNote, lireNote } from "@/lib/equipe";
+import { dejaEnvoye, estStatutNote, lireEnvoi, lireNote } from "@/lib/equipe";
 
 export type EtatNote = { ok: boolean; message: string; saisie: Record<string, string> } | null;
 
@@ -17,8 +17,10 @@ export async function ajouterNote(_: EtatNote, form: FormData): Promise<EtatNote
   const { supabase, userId, entrepriseId } = await membreConnecte();
   if (!userId || !entrepriseId) return echec("Session expirée. Reconnectez-vous.");
   // RLS : chacun ne dépose que ses propres notes, dans son entreprise, au statut « à valider ».
-  const { error } = await supabase.from("notes_frais").insert({ entreprise_id: entrepriseId, user_id: userId, ...lu.fiche });
-  if (error) return echec("Enregistrement impossible : " + error.message);
+  // Le numéro d'envoi empêche qu'une note renvoyée par Next au retour du réseau soit enregistrée deux fois.
+  const envoi = lireEnvoi(form.get("envoi"));
+  const { error } = await supabase.from("notes_frais").insert({ entreprise_id: entrepriseId, user_id: userId, envoi, ...lu.fiche });
+  if (error && !dejaEnvoye(envoi, error)) return echec("Enregistrement impossible : " + error.message);
   refresh();
   return { ok: true, message: "Note déposée. Votre dirigeant la verra.", saisie: { ...saisie, montant: "", commentaire: "" } };
 }

@@ -6,8 +6,10 @@ import { envoyerMessage } from "./actions";
 
 export function FormulaireMessage({ fil }: { fil: string }) {
   const [etat, action, enCours] = useActionState(envoyerMessage, null);
+  // Un numéro par envoi, tiré au moment d'envoyer : si Next renvoie le message au retour du réseau, la base refuse le doublon.
+  const envoyer = (form: FormData) => { form.set("envoi", crypto.randomUUID()); action(form); };
   return (
-    <form action={action} className="stack-form">
+    <form action={envoyer} className="stack-form">
       <input type="hidden" name="fil" value={fil} />
       <div className="field">
         <label htmlFor="me-texte">Votre message</label>

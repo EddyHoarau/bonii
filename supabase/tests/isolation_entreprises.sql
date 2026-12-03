@@ -205,7 +205,13 @@ begin
   if n <> 0 then raise exception 'ÉCHEC : le chauffeur a supprimé sa tournée'; end if;
   select count(*) into n from public.profils_couts; if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit les coûts'; end if;
 
-  insert into public.notes_frais (entreprise_id, nature, montant) values (ea, 'Carburant', 62.40) returning id into nc;
+  insert into public.notes_frais (entreprise_id, nature, montant, envoi) values (ea, 'Carburant', 62.40, '00000000-0000-4000-8000-000000000013') returning id into nc;
+  -- 0013 : la même note renvoyée avec le même numéro d'envoi est refusée.
+  begin
+    insert into public.notes_frais (entreprise_id, nature, montant, envoi) values (ea, 'Carburant', 62.40, '00000000-0000-4000-8000-000000000013');
+    raise exception 'ÉCHEC : une note renvoyée a été enregistrée deux fois';
+  exception when unique_violation then null;
+  end;
   begin
     insert into public.notes_frais (entreprise_id, user_id, nature, montant) values (ea, d, 'Repas', 15);
     raise exception 'ÉCHEC : C a déposé une note au nom de D';
@@ -224,7 +230,12 @@ begin
   update public.notes_frais set statut = 'validee' where id = nc; get diagnostics n = row_count;
   if n <> 0 then raise exception 'ÉCHEC : C a validé sa propre note'; end if;
 
-  insert into public.messages (entreprise_id, chauffeur_id, texte) values (ea, c, 'Bonjour');
+  insert into public.messages (entreprise_id, chauffeur_id, texte, envoi) values (ea, c, 'Bonjour', '00000000-0000-4000-8000-000000000013');
+  begin
+    insert into public.messages (entreprise_id, chauffeur_id, texte, envoi) values (ea, c, 'Bonjour', '00000000-0000-4000-8000-000000000013');
+    raise exception 'ÉCHEC : un message renvoyé a été enregistré deux fois';
+  exception when unique_violation then null;
+  end;
   begin
     insert into public.messages (entreprise_id, chauffeur_id, texte) values (ea, d, 'Intrus');
     raise exception 'ÉCHEC : C a écrit dans le fil de D';
@@ -258,7 +269,8 @@ begin
   execute 'set local role authenticated';
   select count(*) into n from public.notes_frais; if n <> 1 then raise exception 'ÉCHEC : A voit % notes de frais (attendu 1)', n; end if;
   select count(*) into n from public.messages;    if n <> 1 then raise exception 'ÉCHEC : A voit % messages (attendu 1)', n; end if;
-  insert into public.messages (entreprise_id, chauffeur_id, texte) values (ea, c, 'Bien reçu');
+  -- Le même numéro d'envoi, venant d'une autre personne, passe : l'unicité est par personne.
+  insert into public.messages (entreprise_id, chauffeur_id, texte, envoi) values (ea, c, 'Bien reçu', '00000000-0000-4000-8000-000000000013');
   begin
     update public.notes_frais set montant = 1 where id = nc;
     raise exception 'ÉCHEC : le dirigeant a modifié le montant d''une note';

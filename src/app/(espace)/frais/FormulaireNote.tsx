@@ -7,8 +7,10 @@ import { ajouterNote } from "./actions";
 
 export function FormulaireNote({ aujourdhui }: { aujourdhui: string }) {
   const [etat, action, enCours] = useActionState(ajouterNote, null);
+  // Un numéro par envoi, tiré au moment d'envoyer : si Next renvoie la note au retour du réseau, la base refuse le doublon.
+  const envoyer = (form: FormData) => { form.set("envoi", crypto.randomUUID()); action(form); };
   return (
-    <form action={action} className="stack-form">
+    <form action={envoyer} className="stack-form">
       <div className="fields">
         <div className="field">
           <label htmlFor="nf-jour">Date</label>

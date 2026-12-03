@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { membreConnecte } from "@/lib/supabase/serveur";
-import { lireMessage } from "@/lib/equipe";
+import { dejaEnvoye, lireEnvoi, lireMessage } from "@/lib/equipe";
 
 export type EtatMessage = { ok: boolean; message: string; saisie: string } | null;
 
@@ -19,8 +19,10 @@ export async function envoyerMessage(_: EtatMessage, form: FormData): Promise<Et
   const fil = role === "dirigeant" ? String(form.get("fil") ?? "") : userId;
   if (!FORMAT_ID.test(fil)) return echec("Conversation introuvable. Rechargez la page.");
   // RLS : l'auteur est forcément la personne connectée ; la base refuse un fil d'une autre entreprise.
-  const { error } = await supabase.from("messages").insert({ entreprise_id: entrepriseId, chauffeur_id: fil, auteur_id: userId, texte });
-  if (error) return echec("Envoi impossible : " + error.message);
+  // Le numéro d'envoi empêche qu'un message renvoyé par Next au retour du réseau soit enregistré deux fois.
+  const envoi = lireEnvoi(form.get("envoi"));
+  const { error } = await supabase.from("messages").insert({ entreprise_id: entrepriseId, chauffeur_id: fil, auteur_id: userId, texte, envoi });
+  if (error && !dejaEnvoye(envoi, error)) return echec("Envoi impossible : " + error.message);
   refresh();
   return { ok: true, message: "", saisie: "" };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lienGuidage, liensTournee, lireInvitation, lireMessage, lireNote } from "./equipe";
+import { dejaEnvoye, lienGuidage, liensTournee, lireEnvoi, lireInvitation, lireMessage, lireNote } from "./equipe";
 
 const lire = (o: Record<string, string>) => (cle: string) => o[cle] ?? "";
 const note = { jour: "2026-11-23", nature: "Carburant", montant: "62,4", commentaire: " Plein à Toul " };
@@ -14,6 +14,20 @@ describe("lireNote", () => {
     for (const faux of [{ jour: "hier" }, { nature: "Cadeau" }, { montant: "0" }, { montant: "-5" }, { montant: "" }, { montant: "dix" }, { montant: "200000" }]) {
       expect(lireNote(lire({ ...note, ...faux }))).toHaveProperty("erreur");
     }
+  });
+});
+
+describe("numéro d'envoi", () => {
+  const n = "3f2b8c1e-9a4d-4e7f-8b2a-1c5d6e7f8a9b";
+  it("ne garde qu'un uuid", () => {
+    expect([lireEnvoi(n), lireEnvoi(""), lireEnvoi(null), lireEnvoi("------------------------------------"), lireEnvoi(n + "x")]).toEqual([n, null, null, null, null]);
+  });
+  it("reconnaît un second envoi refusé par la base, et rien d'autre", () => {
+    const doublon = { code: "23505", message: 'duplicate key value violates unique constraint "notes_frais_envoi_idx"' };
+    expect(dejaEnvoye(n, doublon)).toBe(true);
+    expect(dejaEnvoye(null, doublon)).toBe(false);
+    expect(dejaEnvoye(n, { code: "23505", message: 'duplicate key value violates unique constraint "autre_idx"' })).toBe(false);
+    expect(dejaEnvoye(n, { code: "42501", message: "new row violates row-level security policy" })).toBe(false);
   });
 });
 
