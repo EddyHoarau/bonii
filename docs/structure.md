@@ -95,7 +95,7 @@ Il ne voit jamais les coûts, les simulations, le carnet ni les véhicules : ce 
 RLS qui le garantissent, pas les écrans. Migration : `0007_chauffeurs.sql`.
 
 Limites connues : pas de photo du ticket sur une note de frais, pas d'alerte à l'arrivée d'un
-message (il faut recharger la page), le chauffeur ne coche pas encore ses arrêts.
+message (il faut recharger la page).
 
 ## Tournées, suite (construit)
 
@@ -108,6 +108,11 @@ la nouvelle version en ligne.
 
 Limites connues : changer l'ordre à la main efface les heures, il faut relancer le calcul
 (qui propose alors son propre ordre).
+
+Arrêts livrés : le chauffeur (ou le dirigeant) coche « Livré » ; l'heure s'affiche des deux côtés
+et Google Maps ne reçoit plus que les arrêts restants. Le chauffeur ne peut changer que cette heure,
+par la fonction `cocher_arret` (migration `0010_arrets_livres.sql`). Le dirigeant voit les
+livraisons en rechargeant la page ; le recalcul ne tient pas encore compte des arrêts livrés.
 
 ## À faire ensuite
 

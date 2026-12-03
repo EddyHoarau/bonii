@@ -142,6 +142,9 @@ button:hover { background: var(--glass-2); }
 button.discret { padding: 6px 12px; font-size: 13.5px; }
 button.principal { background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #fff; border-color: transparent; justify-content: center; box-shadow: 0 10px 20px -12px rgba(108, 71, 255, 0.9); }
 button.principal:hover { background: linear-gradient(135deg, var(--accent), #5b3be8); }
+/* « Livré » : vert, pour ne pas le confondre avec « Y aller » (violet). Couleur fixe, contrastée avec le blanc. */
+button.livrer { background: #0a7f4f; color: #fff; border-color: transparent; }
+button.livrer:hover { background: #086b42; }
 button:disabled { opacity: 0.6; cursor: wait; }
 a.lien { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
 .connexion { max-width: 520px; }
@@ -197,6 +200,10 @@ a.bouton:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; 
 /* Ce qui demande une action (relance due, échéance proche, note à valider) porte une barre de sa couleur à gauche. */
 .ligne.etat-warn, .ligne.etat-bad { box-shadow: inset 4px 0 0 var(--v); }
 .ligne.etat-warn:hover, .ligne.etat-bad:hover { box-shadow: inset 4px 0 0 var(--v), var(--ombre); }
+/* Arrêt livré : fond vert pâle, adresse barrée, mais lisible. */
+.ligne.livre { background: color-mix(in srgb, var(--ok) 7%, #fff); }
+.ligne.livre .nom { text-decoration: line-through; text-decoration-color: var(--ok); }
+.ligne.livre .echeance { color: var(--ok); font-weight: 600; }
 .etiquette { font-size: 12.5px; font-weight: 700; color: #5b3be8; background: var(--accent-soft); border-radius: 999px; padding: 4px 11px; white-space: nowrap; justify-self: end; }
 .echeance { color: var(--v); font-weight: 600; font-size: 13.5px; }
 .echeances { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; text-align: right; grid-column: 2 / -1; }

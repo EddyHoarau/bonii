@@ -13,6 +13,7 @@ declare
   ea uuid; eb uuid; n int;
   ta uuid; tb uuid;  -- tournées de A et de B
   da uuid; db uuid; sa uuid;  -- donneurs d'ordre de A et de B, simulation de A
+  xa uuid; xb uuid;  -- arrêts des tournées de A et de B
 begin
   insert into auth.users (id, email, aud, role) values
     (a, 'test-a@bonii.invalid', 'authenticated', 'authenticated'),
@@ -275,6 +276,40 @@ begin
   begin
     insert into public.messages (entreprise_id, chauffeur_id, texte) values (ea, c, 'Intrus');
     raise exception 'ÉCHEC : B a écrit dans un fil de A';
+  exception when insufficient_privilege then null;
+  end;
+  execute 'reset role';
+
+  -- 0010 : arrêts livrés. Seuls le chauffeur de la tournée et le dirigeant de l'entreprise cochent.
+  select id into xa from public.arrets where tournee_id = ta;
+  select id into xb from public.arrets where tournee_id = tb;
+  perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  if not public.cocher_arret(xa, true) then raise exception 'ÉCHEC : le chauffeur ne peut pas cocher son arrêt'; end if;
+  if public.cocher_arret(xb, true) then raise exception 'ÉCHEC : le chauffeur a coché un arrêt de B'; end if;
+  update public.arrets set livre_le = null where id = xa; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'ÉCHEC : le chauffeur modifie les arrêts sans passer par la fonction'; end if;
+  execute 'reset role';
+  if (select livre_le from public.arrets where id = xa) is null then raise exception 'ÉCHEC : l''arrêt coché n''est pas livré'; end if;
+  if (select livre_le from public.arrets where id = xb) is not null then raise exception 'ÉCHEC : l''arrêt de B est marqué livré'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  if public.cocher_arret(xa, false) then raise exception 'ÉCHEC : un autre chauffeur a décoché l''arrêt de C'; end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  if public.cocher_arret(xa, false) then raise exception 'ÉCHEC : le dirigeant de B a décoché un arrêt de A'; end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  if not public.cocher_arret(xa, false) then raise exception 'ÉCHEC : le dirigeant de A ne peut pas décocher son arrêt'; end if;
+  execute 'reset role';
+  if (select livre_le from public.arrets where id = xa) is not null then raise exception 'ÉCHEC : l''arrêt décoché est resté livré'; end if;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  execute 'set local role anon';
+  begin
+    perform public.cocher_arret(xa, true);
+    raise exception 'ÉCHEC : un visiteur non connecté coche un arrêt';
   exception when insufficient_privilege then null;
   end;
   execute 'reset role';

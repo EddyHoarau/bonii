@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { BoutonSupprimer } from "@/components/BoutonSupprimer";
 import { clientSupabase } from "@/lib/supabase/serveur";
 import { dateFr } from "@/lib/echeances";
-import { dureeFr, enRetard, type ModeArrivee } from "@/lib/tournees";
+import { dureeFr, enRetard, heureParis, type ModeArrivee } from "@/lib/tournees";
 import { nf1 } from "@/lib/format";
 import { IconeAjouter, IconeDescendre, IconeFait, IconeGuidage, IconeHorloge, IconeMoins, IconeMonter, IconeSupprimer } from "@/lib/icones";
 import { lienGuidage } from "@/lib/equipe";
@@ -12,6 +12,7 @@ import { changerAvant, changerColis, corrigerArret, deplacerArret, supprimerArre
 import { AjoutAdresses } from "./AjoutAdresses";
 import { BoutonOptimiser } from "./BoutonOptimiser";
 import { ChoixChauffeur } from "./ChoixChauffeur";
+import { BoutonLivre } from "@/components/BoutonLivre";
 import { EntetePage } from "@/components/EntetePage";
 import { GuidageTournee } from "@/components/GuidageTournee";
 
@@ -31,7 +32,7 @@ type Tournee = {
   nom: string; jour: string; depart: string; heure_depart: string; minutes_par_colis: number; optimisee_le: string | null;
   km: number | null; duree_minutes: number | null; fin: string | null; chauffeur_id: string | null; arrivee_mode: ModeArrivee; arrivee: string | null;
 };
-type Arret = { id: string; adresse: string; reconnue: string | null; lat: number | null; lon: number | null; fiable: boolean; arrivee: string | null; colis: number; avant: string | null };
+type Arret = { id: string; adresse: string; reconnue: string | null; lat: number | null; lon: number | null; fiable: boolean; arrivee: string | null; colis: number; avant: string | null; livre_le: string | null };
 
 const FIN: Record<ModeArrivee, (t: Tournee) => string> = {
   depart: () => "retour au départ",
@@ -54,16 +55,18 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/tournees/fich
     return <section className="panel pad"><h2>Tournée introuvable</h2><p className="note">Elle a peut-être été effacée, comme toutes les tournées de plus de 7 jours. <Link className="lien" href="/tournees">Retour à mes tournées</Link></p></section>;
   }
   const [{ data }, { data: equipe }] = await Promise.all([
-    supabase.from("arrets").select("id, adresse, reconnue, lat, lon, fiable, arrivee, colis, avant").eq("tournee_id", id).order("ordre").order("cree_le").returns<Arret[]>(),
+    supabase.from("arrets").select("id, adresse, reconnue, lat, lon, fiable, arrivee, colis, avant, livre_le").eq("tournee_id", id).order("ordre").order("cree_le").returns<Arret[]>(),
     supabase.from("membres").select("user_id, nom").eq("role", "chauffeur").order("nom").returns<{ user_id: string; nom: string | null }[]>(),
   ]);
   const arrets = data ?? [], chauffeurs = equipe ?? [];
   const aVerifier = arrets.filter((a) => a.lat === null || !a.fiable).length;
   const colis = arrets.reduce((n, a) => n + a.colis, 0), retards = arrets.filter((a) => enRetard(a.arrivee, a.avant)).length;
+  const livres = arrets.filter((a) => a.livre_le).length;
   const resume = [
     arrets.length + (arrets.length > 1 ? " arrêts" : " arrêt"), colis + " colis",
     tournee.km !== null && nf1(tournee.km) + " km", tournee.duree_minutes !== null && dureeFr(tournee.duree_minutes),
     tournee.fin && "fin vers " + tournee.fin.slice(0, 5),
+    livres > 0 && livres + (livres > 1 ? " livrés" : " livré") + " sur " + arrets.length,
   ].filter(Boolean).join(", ");
 
   return (
@@ -81,12 +84,12 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/tournees/fich
               {aVerifier > 0 && " " + aVerifier + (aVerifier > 1 ? " adresses à vérifier." : " adresse à vérifier.")}
               {retards > 0 && " " + retards + (retards > 1 ? " livraisons arrivent après l'heure demandée." : " livraison arrive après l'heure demandée.")}
             </p>
-            <GuidageTournee arrets={arrets} />
+            <GuidageTournee arrets={arrets.map((a) => (a.livre_le ? { lat: null, lon: null } : a))} />
             <ol className="liste arrets">
               {arrets.map((a, i) => {
                 const etat = a.lat === null ? "bad" : a.fiable ? "ok" : "warn", retard = enRetard(a.arrivee, a.avant), n = i + 1;
                 return (
-                  <li key={a.id} className={"ligne etat-" + etat}>
+                  <li key={a.id} className={"ligne etat-" + etat + (a.livre_le ? " livre" : "")}>
                     <div className="ident">
                       <span className="nom">{n}. {a.adresse}</span>
                       <span className="meta">{a.lat === null ? "Adresse introuvable : elle ne sera pas dans l'ordre de passage." : a.fiable ? a.reconnue : "À vérifier, comprise comme : " + a.reconnue}</span>
@@ -123,12 +126,13 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/tournees/fich
                         </form>
                       )}
                     </div>
-                    <span className={"echeance" + (retard ? " etat-warn" : "")}>{a.arrivee ? "Vers " + a.arrivee.slice(0, 5) + (retard ? ", en retard" : "") : ""}</span>
+                    <span className={"echeance" + (retard && !a.livre_le ? " etat-warn" : "")}>{a.livre_le ? "Livré à " + heureParis(a.livre_le) : a.arrivee ? "Vers " + a.arrivee.slice(0, 5) + (retard ? ", en retard" : "") : ""}</span>
                     <div className="actions">
                       {/* Le dirigeant conduit souvent lui-même : même guidage que dans l'espace chauffeur. */}
-                      {a.lat !== null && a.lon !== null && (
+                      {!a.livre_le && a.lat !== null && a.lon !== null && (
                         <a className="bouton" href={lienGuidage(a.lat, a.lon)} target="_blank" rel="noreferrer" aria-label={"Y aller : arrêt " + n}><IconeGuidage />Y aller</a>
                       )}
+                      <BoutonLivre arretId={a.id} livre={!!a.livre_le} numero={n} />
                       <form action={deplacerArret} className="ordre">
                         <input type="hidden" name="id" value={a.id} />
                         <button type="submit" name="sens" value="haut" className="discret" disabled={i === 0} aria-label={"Monter l'arrêt " + n}><IconeMonter /></button>
