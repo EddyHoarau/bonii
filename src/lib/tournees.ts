@@ -127,6 +127,27 @@ const DATE_PARIS = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", 
 /** « HH:MM » à Paris pour un instant donné. */
 export const heureParis = (instant: Date | string) => HORLOGE_PARIS.format(new Date(instant));
 
+// ---------- Livraison : chaque arrêt est à livrer, livré, ou absent (personne pour réceptionner) ----------
+
+export type EtatLivraison = "a_livrer" | "livre" | "absent";
+type Marque = { colis: number; livre_le: string | null; absent_le: string | null };
+
+export const etatLivraison = (a: Marque): EtatLivraison => (a.livre_le ? "livre" : a.absent_le ? "absent" : "a_livrer");
+
+/** « Livré à 10:42 », « Absent à 11:05 », ou null s'il reste à livrer. */
+export const heureLivraison = (a: Marque) => (a.livre_le ? "Livré à " + heureParis(a.livre_le) : a.absent_le ? "Absent à " + heureParis(a.absent_le) : null);
+
+/** « 2 livrés, 1 absent (3 colis à replacer) sur 5 », ou null tant que rien n'est marqué. */
+export function bilanLivraisons(arrets: Marque[]): string | null {
+  const livres = arrets.filter((a) => a.livre_le).length, absents = arrets.filter((a) => a.absent_le);
+  if (!livres && !absents.length) return null;
+  const colis = absents.reduce((n, a) => n + a.colis, 0);
+  return [
+    livres > 0 && livres + (livres > 1 ? " livrés" : " livré"),
+    absents.length > 0 && absents.length + (absents.length > 1 ? " absents" : " absent") + " (" + colis + " colis à replacer)",
+  ].filter(Boolean).join(", ") + " sur " + arrets.length;
+}
+
 /** L'instant qui correspond à ce jour et cette heure à Paris, heure d'été ou d'hiver. */
 export function instantParis(jour: string, heure: string): Date {
   const vise = Date.parse(jour + "T" + heure.slice(0, 5) + ":00Z");

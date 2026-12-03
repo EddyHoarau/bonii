@@ -109,10 +109,13 @@ la nouvelle version en ligne.
 Limites connues : changer l'ordre à la main efface les heures, il faut relancer le calcul
 (qui propose alors son propre ordre).
 
-Arrêts livrés : le chauffeur (ou le dirigeant) coche « Livré » ; l'heure s'affiche des deux côtés
-et Google Maps ne reçoit plus que les arrêts restants. Le chauffeur ne peut changer que cette heure,
-par la fonction `cocher_arret` (migration `0010_arrets_livres.sql`). Le dirigeant voit les
-livraisons en rechargeant la page ; le recalcul ne tient pas encore compte des arrêts livrés.
+Arrêts livrés ou absents : le chauffeur (ou le dirigeant) appuie sur « Livré », ou sur « Absent »
+quand personne ne peut réceptionner. L'heure s'affiche des deux côtés, le résumé compte les colis
+absents à replacer, et Google Maps ne reçoit plus que les arrêts restants. Le chauffeur ne peut
+changer que ces heures, par la fonction `marquer_arret` (migrations `0010_arrets_livres.sql`,
+`0011_arrets_absents.sql`, puis `0012_retrait_cocher_arret.sql` une fois la nouvelle version en
+ligne). Le dirigeant voit les livraisons en rechargeant la page ; le recalcul ne tient pas encore
+compte des arrêts livrés ou absents.
 
 ## À faire ensuite
 

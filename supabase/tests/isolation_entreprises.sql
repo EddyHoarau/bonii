@@ -280,35 +280,43 @@ begin
   end;
   execute 'reset role';
 
-  -- 0010 : arrêts livrés. Seuls le chauffeur de la tournée et le dirigeant de l'entreprise cochent.
+  -- 0010 et 0011 : arrêts livrés ou absents. Seuls le chauffeur de la tournée et le dirigeant de l'entreprise les marquent.
   select id into xa from public.arrets where tournee_id = ta;
   select id into xb from public.arrets where tournee_id = tb;
   perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  if not public.cocher_arret(xa, true) then raise exception 'ÉCHEC : le chauffeur ne peut pas cocher son arrêt'; end if;
-  if public.cocher_arret(xb, true) then raise exception 'ÉCHEC : le chauffeur a coché un arrêt de B'; end if;
+  if not public.marquer_arret(xa, 'absent') then raise exception 'ÉCHEC : le chauffeur ne peut pas marquer son arrêt absent'; end if;
+  if not public.marquer_arret(xa, 'livre') then raise exception 'ÉCHEC : le chauffeur ne peut pas cocher son arrêt'; end if;
+  if public.marquer_arret(xa, 'perdu') then raise exception 'ÉCHEC : un état inconnu est accepté'; end if;
+  if public.marquer_arret(xb, 'livre') then raise exception 'ÉCHEC : le chauffeur a coché un arrêt de B'; end if;
+  if public.marquer_arret(xb, 'absent') then raise exception 'ÉCHEC : le chauffeur a marqué absent un arrêt de B'; end if;
   update public.arrets set livre_le = null where id = xa; get diagnostics n = row_count;
   if n <> 0 then raise exception 'ÉCHEC : le chauffeur modifie les arrêts sans passer par la fonction'; end if;
   execute 'reset role';
-  if (select livre_le from public.arrets where id = xa) is null then raise exception 'ÉCHEC : l''arrêt coché n''est pas livré'; end if;
-  if (select livre_le from public.arrets where id = xb) is not null then raise exception 'ÉCHEC : l''arrêt de B est marqué livré'; end if;
+  if (select livre_le is null or absent_le is not null from public.arrets where id = xa) then raise exception 'ÉCHEC : l''arrêt coché n''est pas livré, ou reste absent'; end if;
+  begin
+    update public.arrets set absent_le = now() where id = xa;
+    raise exception 'ÉCHEC : un arrêt est à la fois livré et absent';
+  exception when check_violation then null;
+  end;
+  if (select livre_le is not null or absent_le is not null from public.arrets where id = xb) then raise exception 'ÉCHEC : l''arrêt de B est marqué'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  if public.cocher_arret(xa, false) then raise exception 'ÉCHEC : un autre chauffeur a décoché l''arrêt de C'; end if;
+  if public.marquer_arret(xa, 'a_livrer') then raise exception 'ÉCHEC : un autre chauffeur a décoché l''arrêt de C'; end if;
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  if public.cocher_arret(xa, false) then raise exception 'ÉCHEC : le dirigeant de B a décoché un arrêt de A'; end if;
+  if public.marquer_arret(xa, 'a_livrer') then raise exception 'ÉCHEC : le dirigeant de B a décoché un arrêt de A'; end if;
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  if not public.cocher_arret(xa, false) then raise exception 'ÉCHEC : le dirigeant de A ne peut pas décocher son arrêt'; end if;
+  if not public.marquer_arret(xa, 'a_livrer') then raise exception 'ÉCHEC : le dirigeant de A ne peut pas décocher son arrêt'; end if;
   execute 'reset role';
-  if (select livre_le from public.arrets where id = xa) is not null then raise exception 'ÉCHEC : l''arrêt décoché est resté livré'; end if;
+  if (select livre_le is not null or absent_le is not null from public.arrets where id = xa) then raise exception 'ÉCHEC : l''arrêt décoché est resté marqué'; end if;
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   execute 'set local role anon';
   begin
-    perform public.cocher_arret(xa, true);
+    perform public.marquer_arret(xa, 'livre');
     raise exception 'ÉCHEC : un visiteur non connecté coche un arrêt';
   exception when insufficient_privilege then null;
   end;

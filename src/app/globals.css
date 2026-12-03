@@ -145,6 +145,7 @@ button.principal:hover { background: linear-gradient(135deg, var(--accent), #5b3
 /* « Livré » : vert, pour ne pas le confondre avec « Y aller » (violet). Couleur fixe, contrastée avec le blanc. */
 button.livrer { background: #0a7f4f; color: #fff; border-color: transparent; }
 button.livrer:hover { background: #086b42; }
+button.absent { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 button:disabled { opacity: 0.6; cursor: wait; }
 a.lien { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
 .connexion { max-width: 520px; }
@@ -204,6 +205,8 @@ a.bouton:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; 
 .ligne.livre { background: color-mix(in srgb, var(--ok) 7%, #fff); }
 .ligne.livre .nom { text-decoration: line-through; text-decoration-color: var(--ok); }
 .ligne.livre .echeance { color: var(--ok); font-weight: 600; }
+.ligne.absent { background: color-mix(in srgb, var(--warn) 7%, #fff); }
+.ligne.absent .echeance { color: var(--warn); font-weight: 600; }
 .etiquette { font-size: 12.5px; font-weight: 700; color: #5b3be8; background: var(--accent-soft); border-radius: 999px; padding: 4px 11px; white-space: nowrap; justify-self: end; }
 .echeance { color: var(--v); font-weight: 600; font-size: 13.5px; }
 .echeances { display: flex; flex-direction: column; gap: 2px; align-items: flex-end; text-align: right; grid-column: 2 / -1; }

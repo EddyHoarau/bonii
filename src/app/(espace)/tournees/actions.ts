@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { clientSupabase, entrepriseDuDirigeant } from "@/lib/supabase/serveur";
 import { aujourdhuiParis } from "@/lib/echeances";
-import { MAX_ARRETS, MAX_PHOTOS, RETENTION_JOURS, cleAdresse, lignesAdresses, lireOptimisation, lireTournee, regrouperAdresses, requeteOptimisation, type ModeArrivee } from "@/lib/tournees";
+import { MAX_ARRETS, MAX_PHOTOS, RETENTION_JOURS, cleAdresse, lignesAdresses, lireOptimisation, lireTournee, regrouperAdresses, requeteOptimisation, type EtatLivraison, type ModeArrivee } from "@/lib/tournees";
 import { geocoderTout, lirePhotosIA, ordreDePassage } from "@/lib/services";
 
 // « saisie » renvoie ce qui a été tapé : React vide le formulaire après l'envoi et le réaffiche avec.
@@ -118,7 +118,7 @@ export async function ajouterAdresses(tourneeId: string, texte: string): Promise
   if (!positions) return { ok: false, message: PANNE_ADRESSES };
   const suite = Math.max(0, ...deja.map((a) => a.ordre));
   const envois = [
-    ...enPlus.map((g) => { const a = parAdresse.get(cleAdresse(g.adresse))!; return supabase.from("arrets").update({ colis: Math.min(999, a.colis + g.colis), livre_le: null }).eq("id", a.id); }),
+    ...enPlus.map((g) => { const a = parAdresse.get(cleAdresse(g.adresse))!; return supabase.from("arrets").update({ colis: Math.min(999, a.colis + g.colis), livre_le: null, absent_le: null }).eq("id", a.id); }),
     ...(nouvelles.length ? [supabase.from("arrets").insert(nouvelles.map((g, i) => {
       const p = positions[i];
       return { entreprise_id: entrepriseId, tournee_id: tourneeId, adresse: g.adresse, colis: Math.min(999, g.colis), reconnue: p?.reconnue ?? null, lat: p?.lat ?? null, lon: p?.lon ?? null, fiable: p?.fiable ?? false, ordre: suite + i + 1 };
@@ -194,17 +194,19 @@ export async function corrigerArret(form: FormData) {
   refresh();
 }
 
+const MESSAGE_ETAT: Record<EtatLivraison, string> = { livre: "Arrêt livré.", absent: "Arrêt marqué absent.", a_livrer: "Arrêt remis à livrer." };
+
 /**
- * Coche ou décoche un arrêt livré. Appelée par le chauffeur comme par le dirigeant : c'est la fonction
- * cocher_arret de la base (migration 0010) qui vérifie que la tournée est la sienne.
+ * Marque un arrêt livré, absent, ou de nouveau à livrer. Appelée par le chauffeur comme par le dirigeant :
+ * c'est la fonction marquer_arret de la base (migration 0011) qui vérifie que la tournée est la sienne.
  */
-export async function cocherArret(id: string, livre: boolean): Promise<Retour> {
-  if (typeof id !== "string" || !FORMAT_ID.test(id) || typeof livre !== "boolean") return { ok: false, message: "Arrêt inconnu." };
+export async function marquerArret(id: string, etat: EtatLivraison): Promise<Retour> {
+  if (typeof id !== "string" || !FORMAT_ID.test(id) || !Object.hasOwn(MESSAGE_ETAT, etat)) return { ok: false, message: "Arrêt inconnu." };
   const supabase = await clientSupabase();
-  const { data, error } = await supabase.rpc("cocher_arret", { arret: id, livre });
+  const { data, error } = await supabase.rpc("marquer_arret", { arret: id, etat });
   if (error || data !== true) return { ok: false, message: "Enregistrement impossible. Rechargez la page et réessayez." };
   refresh();
-  return { ok: true, message: livre ? "Arrêt livré." : "Livraison annulée." };
+  return { ok: true, message: MESSAGE_ETAT[etat] };
 }
 
 /** Le dirigeant confirme qu'une adresse signalée « à vérifier » est la bonne. La position ne change pas, le calcul reste valable. */

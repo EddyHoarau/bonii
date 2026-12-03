@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dureeFr, enRetard, regrouperAdresses, heureParis, instantParis, lireGeocodage, lireLecture, lireOptimisation, lireTournee, requeteOptimisation } from "./tournees";
+import { bilanLivraisons, dureeFr, enRetard, etatLivraison, heureLivraison, regrouperAdresses, heureParis, instantParis, lireGeocodage, lireLecture, lireOptimisation, lireTournee, requeteOptimisation } from "./tournees";
 
 const lire = (o: Record<string, string>) => (cle: string) => o[cle] ?? "";
 const base = { nom: "Nancy centre", jour: "2026-11-23", depart: "12 rue Saint-Dizier 54000 Nancy", heure_depart: "08:00", minutes_par_colis: "1,5" };
@@ -76,6 +76,25 @@ describe("heures de Paris", () => {
     expect(instantParis("2026-07-15", "08:00:00").toISOString()).toBe("2026-07-15T06:00:00.000Z");
     expect(heureParis("2026-07-15T06:42:10Z")).toBe("08:42");
     expect(heureParis("2026-11-23T23:05:00Z")).toBe("00:05");
+  });
+});
+
+describe("livraison", () => {
+  const a = (colis: number, livre_le: string | null, absent_le: string | null) => ({ colis, livre_le, absent_le });
+  it("dit où en est la tournée, avec les colis à replacer", () => {
+    expect(bilanLivraisons([a(1, null, null), a(2, null, null)])).toBeNull();
+    expect(bilanLivraisons([a(1, "2026-12-03T09:00:00Z", null), a(2, null, null)])).toBe("1 livré sur 2");
+    expect(bilanLivraisons([a(1, "2026-12-03T09:00:00Z", null), a(1, "2026-12-03T09:10:00Z", null), a(3, null, "2026-12-03T09:20:00Z"), a(1, null, null)]))
+      .toBe("2 livrés, 1 absent (3 colis à replacer) sur 4");
+    expect(bilanLivraisons([a(3, null, "2026-12-03T09:20:00Z"), a(2, null, "2026-12-03T09:30:00Z")])).toBe("2 absents (5 colis à replacer) sur 2");
+  });
+  it("donne l'état et l'heure de chaque arrêt", () => {
+    expect(etatLivraison(a(1, null, null))).toBe("a_livrer");
+    expect(etatLivraison(a(1, "2026-12-03T09:00:00Z", null))).toBe("livre");
+    expect(etatLivraison(a(1, null, "2026-12-03T09:00:00Z"))).toBe("absent");
+    expect(heureLivraison(a(1, null, "2026-12-03T10:05:00Z"))).toBe("Absent à 11:05");
+    expect(heureLivraison(a(1, "2026-12-03T09:42:00Z", null))).toBe("Livré à 10:42");
+    expect(heureLivraison(a(1, null, null))).toBeNull();
   });
 });
 
