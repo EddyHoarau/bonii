@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { entrepriseDuDirigeant } from "@/lib/supabase/serveur";
 import { aujourdhuiParis } from "@/lib/echeances";
-import { MAX_ARRETS, MAX_PHOTOS, RETENTION_JOURS, decouperAdresses, lireOptimisation, lireTournee, requeteOptimisation } from "@/lib/tournees";
+import { MAX_ARRETS, MAX_PHOTOS, RETENTION_JOURS, cleAdresse, lignesAdresses, lireOptimisation, lireTournee, regrouperAdresses, requeteOptimisation, type ModeArrivee } from "@/lib/tournees";
 import { geocoderTout, lirePhotosIA, ordreDePassage } from "@/lib/services";
 
 // « saisie » renvoie ce qui a été tapé : React vide le formulaire après l'envoi et le réaffiche avec.
@@ -12,15 +12,16 @@ export type EtatTournee = { ok: boolean; message: string; saisie: Record<string,
 export type Retour = { ok: boolean; message: string };
 
 const FORMAT_ID = /^[0-9a-f-]{36}$/i;
-const CHAMPS = ["nom", "jour", "depart", "heure_depart", "minutes_par_arret"];
+const CHAMPS = ["nom", "jour", "depart", "heure_depart", "minutes_par_colis", "arrivee_mode", "arrivee"];
+const FORMAT_HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const REFUS = "Seul le dirigeant peut préparer une tournée. Reconnectez-vous si besoin.";
 const PANNE_ADRESSES = "Le service d'adresses ne répond pas. Réessayez dans un instant.";
 
 type Supabase = Awaited<ReturnType<typeof entrepriseDuDirigeant>>["supabase"];
 
-/** Les adresses ont changé : l'ordre calculé et les heures d'arrivée ne valent plus. */
+/** Les adresses, les colis, un horaire ou l'ordre ont changé : le calcul et les heures d'arrivée ne valent plus. */
 async function perimer(supabase: Supabase, tourneeId: string) {
-  await supabase.from("tournees").update({ optimisee_le: null, km: null, duree_minutes: null }).eq("id", tourneeId);
+  await supabase.from("tournees").update({ optimisee_le: null, km: null, duree_minutes: null, fin: null }).eq("id", tourneeId);
   await supabase.from("arrets").update({ arrivee: null }).eq("tournee_id", tourneeId);
 }
 
@@ -34,10 +35,11 @@ export async function creerTournee(_: EtatTournee, form: FormData): Promise<Etat
   const { supabase, entrepriseId } = await entrepriseDuDirigeant();
   if (!entrepriseId) return echec(REFUS);
 
-  const positions = await geocoderTout([lu.fiche.depart]);
+  const positions = await geocoderTout(lu.fiche.arrivee ? [lu.fiche.depart, lu.fiche.arrivee] : [lu.fiche.depart]);
   if (!positions) return echec(PANNE_ADRESSES);
-  const depart = positions[0];
+  const [depart, arrivee] = positions;
   if (!depart) return echec("Adresse de départ introuvable. Indiquez le numéro, la rue, le code postal et la ville.");
+  if (lu.fiche.arrivee && !arrivee) return echec("Adresse d'arrivée introuvable. Indiquez le numéro, la rue, le code postal et la ville.");
 
   // Données personnelles : les tournées de plus de 7 jours de l'entreprise sont effacées ici, arrêts compris
   // (en plus de la purge de nuit de la migration 0006, si elle est programmée).
@@ -45,7 +47,10 @@ export async function creerTournee(_: EtatTournee, form: FormData): Promise<Etat
   await supabase.from("tournees").delete().eq("entreprise_id", entrepriseId).lt("jour", limite);
 
   const { data, error } = await supabase.from("tournees")
-    .insert({ entreprise_id: entrepriseId, ...lu.fiche, depart: depart.reconnue || lu.fiche.depart, depart_lat: depart.lat, depart_lon: depart.lon })
+    .insert({
+      entreprise_id: entrepriseId, ...lu.fiche, depart: depart.reconnue || lu.fiche.depart, depart_lat: depart.lat, depart_lon: depart.lon,
+      ...(lu.fiche.arrivee && arrivee ? { arrivee: arrivee.reconnue || lu.fiche.arrivee, arrivee_lat: arrivee.lat, arrivee_lon: arrivee.lon } : {}),
+    })
     .select("id").maybeSingle();
   if (error || !data) return echec("Enregistrement impossible" + (error ? " : " + error.message : "."));
   redirect("/tournees/fiche?id=" + data.id);
@@ -82,34 +87,91 @@ export async function lirePhotos(form: FormData): Promise<{ adresses: string[] }
 /** Ajoute à la tournée les adresses vérifiées (une par ligne) et cherche leur position. */
 export async function ajouterAdresses(tourneeId: string, texte: string): Promise<Retour> {
   if (typeof tourneeId !== "string" || !FORMAT_ID.test(tourneeId) || typeof texte !== "string") return { ok: false, message: "Tournée introuvable. Rechargez la page." };
-  const adresses = decouperAdresses(texte.slice(0, 60_000));
-  if (adresses.length === 0) return { ok: false, message: "Saisissez au moins une adresse, une par ligne." };
+  const groupes = regrouperAdresses(texte.slice(0, 60_000));
+  if (groupes.length === 0) return { ok: false, message: "Saisissez au moins une adresse, une par ligne." };
 
   const { supabase, entrepriseId } = await entrepriseDuDirigeant();
   if (!entrepriseId) return { ok: false, message: REFUS };
   // RLS : la tournée d'une autre entreprise ne revient pas.
   const { data: tournee } = await supabase.from("tournees").select("id").eq("id", tourneeId).maybeSingle();
   if (!tournee) return { ok: false, message: "Tournée introuvable. Rechargez la page." };
-  const { data: existants } = await supabase.from("arrets").select("ordre").eq("tournee_id", tourneeId).returns<{ ordre: number }[]>();
+  const { data: existants } = await supabase.from("arrets").select("id, adresse, colis, ordre").eq("tournee_id", tourneeId)
+    .returns<{ id: string; adresse: string; colis: number; ordre: number }[]>();
   const deja = existants ?? [];
-  if (deja.length + adresses.length > MAX_ARRETS) return { ok: false, message: "Une tournée compte " + MAX_ARRETS + " arrêts au plus (" + deja.length + " déjà saisis)." };
+  // Une adresse déjà dans la tournée gagne des colis au lieu de faire un second arrêt.
+  const parAdresse = new Map(deja.map((a) => [cleAdresse(a.adresse), a]));
+  const enPlus = groupes.filter((g) => parAdresse.has(cleAdresse(g.adresse)));
+  const nouvelles = groupes.filter((g) => !parAdresse.has(cleAdresse(g.adresse)));
+  if (deja.length + nouvelles.length > MAX_ARRETS) return { ok: false, message: "Une tournée compte " + MAX_ARRETS + " arrêts au plus (" + deja.length + " déjà saisis)." };
 
-  const positions = await geocoderTout(adresses);
+  const positions = nouvelles.length ? await geocoderTout(nouvelles.map((g) => g.adresse)) : [];
   if (!positions) return { ok: false, message: PANNE_ADRESSES };
   const suite = Math.max(0, ...deja.map((a) => a.ordre));
-  const { error } = await supabase.from("arrets").insert(adresses.map((adresse, i) => {
-    const p = positions[i];
-    return { entreprise_id: entrepriseId, tournee_id: tourneeId, adresse, reconnue: p?.reconnue ?? null, lat: p?.lat ?? null, lon: p?.lon ?? null, fiable: p?.fiable ?? false, ordre: suite + i + 1 };
-  }));
-  if (error) return { ok: false, message: "Enregistrement impossible : " + error.message };
+  const envois = [
+    ...enPlus.map((g) => { const a = parAdresse.get(cleAdresse(g.adresse))!; return supabase.from("arrets").update({ colis: Math.min(999, a.colis + g.colis) }).eq("id", a.id); }),
+    ...(nouvelles.length ? [supabase.from("arrets").insert(nouvelles.map((g, i) => {
+      const p = positions[i];
+      return { entreprise_id: entrepriseId, tournee_id: tourneeId, adresse: g.adresse, colis: Math.min(999, g.colis), reconnue: p?.reconnue ?? null, lat: p?.lat ?? null, lon: p?.lon ?? null, fiable: p?.fiable ?? false, ordre: suite + i + 1 };
+    }))] : []),
+  ];
+  const erreur = (await Promise.all(envois)).find((r) => r.error)?.error;
+  if (erreur) return { ok: false, message: "Enregistrement impossible : " + erreur.message };
   await perimer(supabase, tourneeId);
   refresh();
-  const douteuses = positions.filter((p) => !p?.fiable).length;
-  return { ok: true, message: adresses.length + (adresses.length > 1 ? " adresses ajoutées" : " adresse ajoutée") + (douteuses ? ", dont " + douteuses + " à vérifier." : ".") };
+  const colis = groupes.reduce((n, g) => n + g.colis, 0), douteuses = positions.filter((p) => !p?.fiable).length;
+  return {
+    ok: true,
+    message: colis + (colis > 1 ? " colis ajoutés" : " colis ajouté") + " : " + nouvelles.length + (nouvelles.length > 1 ? " nouveaux arrêts" : " nouvel arrêt")
+      + (enPlus.length ? ", " + enPlus.length + (enPlus.length > 1 ? " arrêts déjà prévus complétés" : " arrêt déjà prévu complété") : "")
+      + (douteuses ? ", dont " + douteuses + " à vérifier." : "."),
+  };
+}
+
+/** Plus ou moins un colis sur un arrêt (1 au moins). */
+export async function changerColis(form: FormData) {
+  const id = String(form.get("id") ?? ""), pas = Number(form.get("pas"));
+  if (!FORMAT_ID.test(id) || (pas !== 1 && pas !== -1)) return;
+  const { supabase } = await entrepriseDuDirigeant();
+  const { data } = await supabase.from("arrets").select("tournee_id, colis").eq("id", id).maybeSingle<{ tournee_id: string; colis: number }>();
+  if (!data) return;
+  const colis = Math.min(999, Math.max(1, data.colis + pas));
+  if (colis === data.colis) return;
+  await supabase.from("arrets").update({ colis }).eq("id", id);
+  await perimer(supabase, data.tournee_id);
+  refresh();
+}
+
+/** « Livrer avant » une heure, « avant midi » d'un geste, ou sans horaire. */
+export async function changerAvant(form: FormData) {
+  const id = String(form.get("id") ?? ""), rapide = String(form.get("rapide") ?? ""), saisie = String(form.get("avant") ?? "").slice(0, 5);
+  const avant = rapide === "aucun" ? null : rapide === "midi" ? "12:00" : saisie;
+  if (!FORMAT_ID.test(id) || (avant !== null && !FORMAT_HEURE.test(avant))) return;
+  const { supabase } = await entrepriseDuDirigeant();
+  const { data } = await supabase.from("arrets").update({ avant }).eq("id", id).select("tournee_id").maybeSingle();
+  if (data) await perimer(supabase, data.tournee_id as string);
+  refresh();
+}
+
+/** Monte ou descend un arrêt d'une place (ordre choisi à la main). Les heures calculées ne valent plus. */
+export async function deplacerArret(form: FormData) {
+  const id = String(form.get("id") ?? ""), sens = String(form.get("sens") ?? "");
+  if (!FORMAT_ID.test(id) || (sens !== "haut" && sens !== "bas")) return;
+  const { supabase } = await entrepriseDuDirigeant();
+  const { data: arret } = await supabase.from("arrets").select("tournee_id").eq("id", id).maybeSingle<{ tournee_id: string }>();
+  if (!arret) return;
+  const { data: liste } = await supabase.from("arrets").select("id, ordre").eq("tournee_id", arret.tournee_id).order("ordre").order("cree_le")
+    .returns<{ id: string; ordre: number }[]>();
+  const tous = liste ?? [], i = tous.findIndex((a) => a.id === id), j = sens === "haut" ? i - 1 : i + 1;
+  if (i < 0 || j < 0 || j >= tous.length) return;
+  [tous[i], tous[j]] = [tous[j], tous[i]];
+  // On renumérote tout : des rangs égaux ou troués (ajouts successifs) ne gênent plus.
+  await Promise.all(tous.map((a, k) => (a.ordre === k + 1 ? null : supabase.from("arrets").update({ ordre: k + 1 }).eq("id", a.id))));
+  await perimer(supabase, arret.tournee_id);
+  refresh();
 }
 
 export async function corrigerArret(form: FormData) {
-  const id = String(form.get("id") ?? ""), adresse = decouperAdresses(String(form.get("adresse") ?? ""))[0];
+  const id = String(form.get("id") ?? ""), adresse = lignesAdresses(String(form.get("adresse") ?? ""))[0];
   if (!FORMAT_ID.test(id) || !adresse) return;
   const { supabase } = await entrepriseDuDirigeant();
   const positions = await geocoderTout([adresse]);
@@ -139,13 +201,15 @@ export async function optimiser(_: Retour | null, form: FormData): Promise<Retou
   if (!entrepriseId) return { ok: false, message: REFUS };
 
   const [{ data: tournee }, { data: liste }] = await Promise.all([
-    supabase.from("tournees").select("jour, heure_depart, minutes_par_arret, depart_lat, depart_lon").eq("id", id)
-      .maybeSingle<{ jour: string; heure_depart: string; minutes_par_arret: number; depart_lat: number; depart_lon: number }>(),
-    supabase.from("arrets").select("id, lat, lon").eq("tournee_id", id).order("ordre").returns<{ id: string; lat: number | null; lon: number | null }[]>(),
+    supabase.from("tournees").select("jour, heure_depart, minutes_par_colis, depart_lat, depart_lon, arrivee_mode, arrivee_lat, arrivee_lon").eq("id", id)
+      .maybeSingle<{ jour: string; heure_depart: string; minutes_par_colis: number; depart_lat: number; depart_lon: number; arrivee_mode: ModeArrivee; arrivee_lat: number | null; arrivee_lon: number | null }>(),
+    supabase.from("arrets").select("id, lat, lon, colis, avant").eq("tournee_id", id).order("ordre")
+      .returns<{ id: string; lat: number | null; lon: number | null; colis: number; avant: string | null }[]>(),
   ]);
   if (!tournee) return { ok: false, message: "Tournée introuvable. Rechargez la page." };
   const tous = liste ?? [];
-  const places = tous.filter((a): a is { id: string; lat: number; lon: number } => a.lat !== null && a.lon !== null);
+  type Place = { id: string; lat: number; lon: number; colis: number; avant: string | null };
+  const places = tous.filter((a): a is Place => a.lat !== null && a.lon !== null);
   if (places.length < 2) return { ok: false, message: "Il faut au moins deux adresses reconnues pour calculer un ordre de passage." };
 
   const envoi = await ordreDePassage(requeteOptimisation(tournee, places));
@@ -162,7 +226,7 @@ export async function optimiser(_: Retour | null, form: FormData): Promise<Retou
   ];
   const echecs = (await Promise.all(majs)).filter((r) => r.error).length;
   if (echecs) return { ok: false, message: "L'ordre a été calculé mais n'a pas pu être enregistré en entier. Relancez le calcul." };
-  await supabase.from("tournees").update({ optimisee_le: new Date().toISOString(), km: resultat.km, duree_minutes: resultat.minutes }).eq("id", id);
+  await supabase.from("tournees").update({ optimisee_le: new Date().toISOString(), km: resultat.km, duree_minutes: resultat.minutes, fin: resultat.fin }).eq("id", id);
   refresh();
   return { ok: true, message: "Ordre de passage calculé pour " + resultat.passages.length + " arrêts" + (reste.length ? ", " + reste.length + (reste.length > 1 ? " laissés" : " laissé") + " à la fin." : ".") };
 }

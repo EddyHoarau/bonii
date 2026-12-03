@@ -1,6 +1,6 @@
 // Seul fichier qui importe les icônes : Phosphor, trait fin (poids « light »).
 // Pour ajouter une icône, l'importer ici et l'exporter sous un nom français.
-import { AddressBook, ArrowCounterClockwise, Calculator, ChatCircleText, Coins, DotsThreeOutline, Files, Receipt, ShieldCheck, Truck, UsersThree, X, Camera, Check, Columns, CopySimple, DownloadSimple, Envelope, FloppyDisk, Key, NavigationArrow, PaperPlaneRight, Path, Plus, SignOut, Trash } from "@phosphor-icons/react/ssr"; // variante sans contexte React : marche côté serveur et navigateur
+import { AddressBook, ArrowCounterClockwise, Calculator, ChatCircleText, Coins, DotsThreeOutline, Files, Receipt, ShieldCheck, Truck, UsersThree, X, Camera, Check, Columns, CopySimple, DownloadSimple, Envelope, FloppyDisk, Key, NavigationArrow, PaperPlaneRight, Path, Plus, SignOut, Trash, ArrowUp, ArrowDown, Minus, Clock } from "@phosphor-icons/react/ssr"; // variante sans contexte React : marche côté serveur et navigateur
 import type { IconProps } from "@phosphor-icons/react";
 import type { Icone } from "./navigation";
 
@@ -23,6 +23,10 @@ export function IconeEnvoyer(p: IconProps) { return <PaperPlaneRight {...fin} {.
 export function IconeGuidage(p: IconProps) { return <NavigationArrow {...fin} {...p} />; }
 export function IconePlus(p: IconProps) { return <DotsThreeOutline {...fin} {...p} />; }
 export function IconeFermer(p: IconProps) { return <X {...fin} {...p} />; }
+export function IconeMonter(p: IconProps) { return <ArrowUp {...fin} {...p} />; }
+export function IconeDescendre(p: IconProps) { return <ArrowDown {...fin} {...p} />; }
+export function IconeMoins(p: IconProps) { return <Minus {...fin} {...p} />; }
+export function IconeHorloge(p: IconProps) { return <Clock {...fin} {...p} />; }
 
 // Icônes du menu, par rubrique (voir src/lib/navigation.ts).
 const MENU: Record<Icone, typeof Calculator> = {

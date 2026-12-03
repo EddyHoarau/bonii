@@ -9,30 +9,41 @@ export const MAX_PHOTOS = 6;
 /** Sous ce score, le géocodage a peut-être mal compris l'adresse : on demande de vérifier. */
 export const SCORE_FIABLE = 0.7;
 
-export type Tournee = { nom: string; jour: string; depart: string; heure_depart: string; minutes_par_arret: number };
+export type ModeArrivee = "depart" | "adresse" | "dernier";
+export type Tournee = { nom: string; jour: string; depart: string; heure_depart: string; minutes_par_colis: number; arrivee_mode: ModeArrivee; arrivee: string | null };
 
 const FORMAT_HEURE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Formulaire de nouvelle tournée : tout est relu. */
 export function lireTournee(lire: (cle: string) => string): { fiche: Tournee } | { erreur: string } {
   const nom = lire("nom").trim(), jour = lire("jour").trim(), depart = lire("depart").trim();
-  const heure = lire("heure_depart").trim().slice(0, 5), minutes = Number(lire("minutes_par_arret").trim().replace(",", "."));
+  const heure = lire("heure_depart").trim().slice(0, 5), minutes = Number(lire("minutes_par_colis").trim().replace(",", "."));
+  const mode = lire("arrivee_mode").trim() || "depart", arrivee = lire("arrivee").trim();
   if (nom.length < 1 || nom.length > 200) return { erreur: "Donnez un nom à la tournée (200 caractères au plus)." };
   if (!estDate(jour)) return { erreur: "Choisissez la date de la tournée." };
   if (depart.length < 1 || depart.length > 300) return { erreur: "Indiquez l'adresse de départ (300 caractères au plus)." };
   if (!FORMAT_HEURE.test(heure)) return { erreur: "L'heure de départ n'est pas valide." };
-  if (!Number.isFinite(minutes) || minutes < 0 || minutes > 120) return { erreur: "Le temps par arrêt doit être compris entre 0 et 120 minutes." };
-  return { fiche: { nom, jour, depart, heure_depart: heure, minutes_par_arret: minutes } };
+  if (!Number.isFinite(minutes) || minutes < 0 || minutes > 120) return { erreur: "Le temps par colis doit être compris entre 0 et 120 minutes." };
+  if (mode !== "depart" && mode !== "adresse" && mode !== "dernier") return { erreur: "Choisissez où finit la tournée." };
+  if (mode === "adresse" && (arrivee.length < 1 || arrivee.length > 300)) return { erreur: "Indiquez l'adresse d'arrivée (300 caractères au plus)." };
+  return { fiche: { nom, jour, depart, heure_depart: heure, minutes_par_colis: minutes, arrivee_mode: mode, arrivee: mode === "adresse" ? arrivee : null } };
 }
 
-/** Une adresse par ligne : lignes vides et doublons retirés, 300 caractères au plus. */
-export function decouperAdresses(texte: string): string[] {
-  const vues = new Set<string>(), adresses: string[] = [];
-  for (const ligne of texte.split(/\r?\n/)) {
-    const a = ligne.replace(/\s+/g, " ").trim().slice(0, 300), cle = a.toLowerCase();
-    if (a && !vues.has(cle)) { vues.add(cle); adresses.push(a); }
+/** Une adresse par ligne, espaces nettoyés, 300 caractères au plus, lignes vides retirées. Les doublons restent : un par colis. */
+export const lignesAdresses = (texte: string) => texte.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean);
+
+/** Clé de comparaison de deux adresses (casse ignorée). */
+export const cleAdresse = (a: string) => a.toLowerCase();
+
+/** Une adresse par ligne ; la même adresse plusieurs fois = un seul arrêt avec autant de colis. */
+export function regrouperAdresses(texte: string): { adresse: string; colis: number }[] {
+  const arrets = new Map<string, { adresse: string; colis: number }>();
+  for (const a of lignesAdresses(texte)) {
+    const deja = arrets.get(cleAdresse(a));
+    if (deja) deja.colis++;
+    else arrets.set(cleAdresse(a), { adresse: a, colis: 1 });
   }
-  return adresses;
+  return [...arrets.values()];
 }
 
 // ---------- Lecture des photos (API Claude) ----------
@@ -61,7 +72,8 @@ export function lireLecture(reponse: unknown): { adresses: string[] } | { erreur
   try {
     const lu = JSON.parse(texte ?? "") as { adresses?: unknown };
     if (!Array.isArray(lu.adresses)) throw new Error();
-    return { adresses: decouperAdresses(lu.adresses.filter((a) => typeof a === "string").join("\n")) };
+    // Les doublons restent : deux étiquettes pour la même adresse, ce sont deux colis.
+    return { adresses: lignesAdresses(lu.adresses.filter((a) => typeof a === "string").join("\n")) };
   } catch {
     return { erreur: "La lecture n'a rien donné d'exploitable. Réessayez ou saisissez les adresses à la main." };
   }
@@ -99,19 +111,40 @@ export function instantParis(jour: string, heure: string): Date {
 // ---------- Ordre de passage (Google Route Optimization) ----------
 
 type Point = { lat: number; lon: number };
+/** Coût d'une heure de retard sur « livrer avant », très au-dessus du coût d'une heure de route : le calcul fait tout pour l'éviter. */
+const COUT_RETARD = 1000;
 const lieu = (p: Point) => ({ latitude: p.lat, longitude: p.lon });
 
-/** Un véhicule qui part du dépôt et y revient, une livraison par arrêt. L'ordre des livraisons est celui de `arrets`. */
-export function requeteOptimisation(t: { jour: string; heure_depart: string; minutes_par_arret: number; depart_lat: number; depart_lon: number }, arrets: Point[]) {
+type TourneeCalcul = {
+  jour: string; heure_depart: string; minutes_par_colis: number; depart_lat: number; depart_lon: number;
+  arrivee_mode: ModeArrivee; arrivee_lat: number | null; arrivee_lon: number | null;
+};
+
+/** Où finit le véhicule : au départ, à l'adresse d'arrivée, ou nulle part (fin au dernier arrêt). */
+function finDeTournee(t: TourneeCalcul) {
+  if (t.arrivee_mode === "dernier") return {};
+  if (t.arrivee_mode === "adresse" && t.arrivee_lat !== null && t.arrivee_lon !== null) return { endLocation: lieu({ lat: t.arrivee_lat, lon: t.arrivee_lon }) };
+  return { endLocation: lieu({ lat: t.depart_lat, lon: t.depart_lon }) };
+}
+
+/** Un véhicule, une livraison par arrêt (temps = colis × temps par colis). L'ordre des livraisons est celui de `arrets`. */
+export function requeteOptimisation(t: TourneeCalcul, arrets: (Point & { colis: number; avant: string | null })[]) {
   const debut = instantParis(t.jour, t.heure_depart), depot = lieu({ lat: t.depart_lat, lon: t.depart_lon });
   return {
     timeout: "25s",
     // L'ordre dépend de la circulation estimée par Google à l'heure du départ (le prix ne change pas : facturé par arrêt).
     considerRoadTraffic: true,
     model: {
-      shipments: arrets.map((a) => ({ deliveries: [{ arrivalLocation: lieu(a), duration: Math.round(t.minutes_par_arret * 60) + "s" }] })),
+      shipments: arrets.map((a) => ({
+        deliveries: [{
+          arrivalLocation: lieu(a),
+          duration: Math.round(a.colis * t.minutes_par_colis * 60) + "s",
+          // Horaire « souple » : un retard coûte cher mais l'arrêt n'est jamais écarté (pas de penaltyCost = à livrer).
+          ...(a.avant ? { timeWindows: [{ softEndTime: instantParis(t.jour, a.avant).toISOString(), costPerHourAfterSoftEndTime: COUT_RETARD }] } : {}),
+        }],
+      })),
       // Le coût à l'heure fait chercher la tournée la plus courte en temps.
-      vehicles: [{ startLocation: depot, endLocation: depot, costPerHour: 30 }],
+      vehicles: [{ startLocation: depot, ...finDeTournee(t), costPerHour: 30 }],
       globalStartTime: debut.toISOString(),
       globalEndTime: new Date(debut.getTime() + 24 * 3_600_000).toISOString(),
     },
@@ -119,7 +152,7 @@ export function requeteOptimisation(t: { jour: string; heure_depart: string; min
 }
 
 export type Passage = { index: number; arrivee: string };
-export type Resultat = { passages: Passage[]; oublies: number[]; km: number | null; minutes: number | null };
+export type Resultat = { passages: Passage[]; oublies: number[]; km: number | null; minutes: number | null; fin: string | null };
 
 /** Réponse de Google : l'ordre des visites et leur heure d'arrivée (à Paris). Un index absent vaut 0 (convention de Google). */
 export function lireOptimisation(reponse: unknown, nombre: number): Resultat | { erreur: string } {
@@ -145,8 +178,12 @@ export function lireOptimisation(reponse: unknown, nombre: number): Resultat | {
     oublies: (r?.skippedShipments ?? []).map((s) => s.index ?? 0),
     km: typeof metres === "number" ? Math.round(metres / 100) / 10 : null,
     minutes: Number.isNaN(debut) || Number.isNaN(fin) ? null : Math.round((fin - debut) / 60_000),
+    fin: Number.isNaN(fin) ? null : heureParis(route.vehicleEndTime!),
   };
 }
+
+/** Arrivée après l'heure limite (« HH:MM » ou « HH:MM:SS », même jour). */
+export const enRetard = (arrivee: string | null, avant: string | null) => !!arrivee && !!avant && arrivee.slice(0, 5) > avant.slice(0, 5);
 
 /** « 5 h 40 » ou « 45 min ». */
 export const dureeFr = (minutes: number) => (minutes >= 60 ? Math.floor(minutes / 60) + " h " + String(Math.round(minutes % 60)).padStart(2, "0") : Math.round(minutes) + " min");

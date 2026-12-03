@@ -5,17 +5,17 @@ import { aujourdhuiParis, dateFr } from "@/lib/echeances";
 import { lienGuidage } from "@/lib/equipe";
 import { IconeGuidage } from "@/lib/icones";
 
-type Tournee = { id: string; nom: string; jour: string; depart: string; heure_depart: string; optimisee_le: string | null };
-type Arret = { id: string; tournee_id: string; adresse: string; lat: number | null; lon: number | null; arrivee: string | null };
+type Tournee = { id: string; nom: string; jour: string; depart: string; heure_depart: string; optimisee_le: string | null; fin: string | null };
+type Arret = { id: string; tournee_id: string; adresse: string; lat: number | null; lon: number | null; arrivee: string | null; colis: number; avant: string | null };
 
 /** Ce que voit un chauffeur : ses tournées d'aujourd'hui et à venir, arrêt par arrêt. Rien d'autre (règles RLS de la migration 0007). */
 export async function EspaceChauffeur({ supabase, userId }: { supabase: Awaited<ReturnType<typeof clientSupabase>>; userId: string }) {
   const aujourdhui = aujourdhuiParis();
-  const { data: t } = await supabase.from("tournees").select("id, nom, jour, depart, heure_depart, optimisee_le")
+  const { data: t } = await supabase.from("tournees").select("id, nom, jour, depart, heure_depart, optimisee_le, fin")
     .eq("chauffeur_id", userId).gte("jour", aujourdhui).order("jour").order("heure_depart").returns<Tournee[]>();
   const tournees = t ?? [];
   const { data: a } = tournees.length
-    ? await supabase.from("arrets").select("id, tournee_id, adresse, lat, lon, arrivee").in("tournee_id", tournees.map((x) => x.id)).order("ordre").returns<Arret[]>()
+    ? await supabase.from("arrets").select("id, tournee_id, adresse, lat, lon, arrivee, colis, avant").in("tournee_id", tournees.map((x) => x.id)).order("ordre").returns<Arret[]>()
     : { data: [] as Arret[] };
   const arrets = a ?? [];
 
@@ -29,12 +29,15 @@ export async function EspaceChauffeur({ supabase, userId }: { supabase: Awaited<
         return (
           <section className="panel pad" key={x.id}>
             <h2>{x.nom}</h2>
-            <p className="sub">{x.jour === aujourdhui ? "Aujourd'hui" : dateFr(x.jour)}, départ à {x.heure_depart.slice(0, 5)} de {x.depart}. {stops.length} {stops.length > 1 ? "arrêts" : "arrêt"}{x.optimisee_le ? "." : ", ordre de passage pas encore calculé."}</p>
+            <p className="sub">{x.jour === aujourdhui ? "Aujourd'hui" : dateFr(x.jour)}, départ à {x.heure_depart.slice(0, 5)} de {x.depart}. {stops.length} {stops.length > 1 ? "arrêts" : "arrêt"}, {stops.reduce((n, s) => n + s.colis, 0)} colis{x.optimisee_le ? (x.fin ? ", fin vers " + x.fin.slice(0, 5) + "." : ".") : ", ordre de passage pas encore calculé."}</p>
             <GuidageTournee arrets={stops} />
             <ol className="liste arrets">
               {stops.map((s, i) => (
                 <li key={s.id} className="ligne etat-ok">
-                  <div className="ident arret"><span className="numero" aria-hidden="true">{i + 1}</span><span className="nom"><span className="sr">Arrêt {i + 1} : </span>{s.adresse}</span></div>
+                  <div className="ident arret"><span className="numero" aria-hidden="true">{i + 1}</span><span className="ident">
+                      <span className="nom"><span className="sr">Arrêt {i + 1} : </span>{s.adresse}</span>
+                      <span className="pastilles"><span className="etiquette">{s.colis} colis</span>{s.avant && <span className="etiquette">Avant {s.avant.slice(0, 5)}</span>}</span>
+                    </span></div>
                   <span className="echeance">{s.arrivee ? "Vers " + s.arrivee.slice(0, 5) : ""}</span>
                   {s.lat !== null && s.lon !== null
                     ? <a className="bouton" href={lienGuidage(s.lat, s.lon)} target="_blank" rel="noreferrer"><IconeGuidage />Y aller</a>

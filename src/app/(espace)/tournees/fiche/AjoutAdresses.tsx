@@ -63,7 +63,7 @@ export function AjoutAdresses({ tourneeId }: { tourneeId: string }) {
       <div className="field">
         <label htmlFor="aj-texte">Adresses à ajouter, une par ligne</label>
         <div className="box"><textarea id="aj-texte" rows={6} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder={"3 rue des Carmes 54000 Nancy\n8 place Stanislas 54000 Nancy"} /></div>
-        <span className="hint">Numéro, rue, code postal, ville. Pas de nom de destinataire.</span>
+        <span className="hint">Numéro, rue, code postal, ville. Une ligne par colis : la même adresse sur deux lignes fait un arrêt de 2 colis. Pas de nom de destinataire.</span>
       </div>
       <div className="actions">
         <button type="button" className="principal" disabled={enCours || !texte.trim()} onClick={ajouter}><IconeAjouter />{enCours ? "En cours…" : "Ajouter ces adresses"}</button>

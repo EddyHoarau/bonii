@@ -97,6 +97,18 @@ RLS qui le garantissent, pas les écrans. Migration : `0007_chauffeurs.sql`.
 Limites connues : pas de photo du ticket sur une note de frais, pas d'alerte à l'arrivée d'un
 message (il faut recharger la page), le chauffeur ne coche pas encore ses arrêts.
 
+## Tournées, suite (construit)
+
+Plusieurs colis par adresse (la même adresse sur deux lignes fait un arrêt de 2 colis, boutons
++/−), temps de livraison par colis, « Livrer avant » par arrêt (le calcul le respecte autant
+que possible, n'écarte jamais l'arrêt et signale le retard), fin de tournée au choix (retour au
+départ, autre adresse, dernier arrêt), ordre modifiable à la main et heure de fin estimée.
+Migrations : `0008_colis_horaires.sql`, puis `0009_retrait_minutes_par_arret.sql` une fois
+la nouvelle version en ligne.
+
+Limites connues : changer l'ordre à la main efface les heures, il faut relancer le calcul
+(qui propose alors son propre ordre).
+
 ## À faire ensuite
 
 - Prix du carburant autour d'un trajet, à partir des données publiques.

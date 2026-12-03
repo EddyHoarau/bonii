@@ -1,34 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { decouperAdresses, dureeFr, heureParis, instantParis, lireGeocodage, lireLecture, lireOptimisation, lireTournee, requeteOptimisation } from "./tournees";
+import { dureeFr, enRetard, regrouperAdresses, heureParis, instantParis, lireGeocodage, lireLecture, lireOptimisation, lireTournee, requeteOptimisation } from "./tournees";
 
 const lire = (o: Record<string, string>) => (cle: string) => o[cle] ?? "";
-const base = { nom: "Nancy centre", jour: "2026-11-23", depart: "12 rue Saint-Dizier 54000 Nancy", heure_depart: "08:00", minutes_par_arret: "3" };
+const base = { nom: "Nancy centre", jour: "2026-11-23", depart: "12 rue Saint-Dizier 54000 Nancy", heure_depart: "08:00", minutes_par_colis: "1,5" };
 
 describe("lireTournee", () => {
   it("accepte une tournée complète, avec l'heure telle que la base la renvoie", () => {
-    expect(lireTournee(lire({ ...base, heure_depart: "07:30:00", minutes_par_arret: "2,5" }))).toEqual({
-      fiche: { nom: "Nancy centre", jour: "2026-11-23", depart: "12 rue Saint-Dizier 54000 Nancy", heure_depart: "07:30", minutes_par_arret: 2.5 },
+    expect(lireTournee(lire({ ...base, heure_depart: "07:30:00" }))).toEqual({
+      fiche: { nom: "Nancy centre", jour: "2026-11-23", depart: "12 rue Saint-Dizier 54000 Nancy", heure_depart: "07:30", minutes_par_colis: 1.5, arrivee_mode: "depart", arrivee: null },
     });
   });
+  it("garde l'adresse d'arrivée seulement si elle est choisie", () => {
+    const fiche = (o: Record<string, string>) => { const r = lireTournee(lire({ ...base, ...o })); return "fiche" in r ? [r.fiche.arrivee_mode, r.fiche.arrivee] : r; };
+    expect(fiche({ arrivee_mode: "adresse", arrivee: " 3 rue des Carmes 54000 Nancy " })).toEqual(["adresse", "3 rue des Carmes 54000 Nancy"]);
+    expect(fiche({ arrivee_mode: "dernier", arrivee: "ignorée" })).toEqual(["dernier", null]);
+    expect(fiche({ arrivee_mode: "adresse", arrivee: " " })).toHaveProperty("erreur");
+    expect(fiche({ arrivee_mode: "lune" })).toHaveProperty("erreur");
+  });
   it("refuse un nom vide, une date ou une heure fausse, un temps par arrêt absurde", () => {
-    for (const faux of [{ nom: " " }, { jour: "demain" }, { depart: "" }, { heure_depart: "25:00" }, { minutes_par_arret: "500" }, { minutes_par_arret: "vite" }]) {
+    for (const faux of [{ nom: " " }, { jour: "demain" }, { depart: "" }, { heure_depart: "25:00" }, { minutes_par_colis: "500" }, { minutes_par_colis: "vite" }]) {
       expect(lireTournee(lire({ ...base, ...faux }))).toHaveProperty("erreur");
     }
   });
 });
 
-describe("decouperAdresses", () => {
-  it("garde une adresse par ligne, sans lignes vides ni doublons", () => {
-    expect(decouperAdresses(" 3 rue des Carmes   54000 Nancy \r\n\n3 RUE DES CARMES 54000 NANCY\n8 place Stanislas 54000 Nancy")).toEqual([
-      "3 rue des Carmes 54000 Nancy", "8 place Stanislas 54000 Nancy",
+describe("regrouperAdresses", () => {
+  it("une adresse répétée devient un seul arrêt avec autant de colis ; lignes vides retirées", () => {
+    expect(regrouperAdresses(" 3 rue des Carmes   54000 Nancy \r\n\n3 RUE DES CARMES 54000 NANCY\n8 place Stanislas 54000 Nancy\n3 rue des carmes 54000 nancy")).toEqual([
+      { adresse: "3 rue des Carmes 54000 Nancy", colis: 3 }, { adresse: "8 place Stanislas 54000 Nancy", colis: 1 },
     ]);
   });
 });
 
 describe("lireLecture", () => {
   const reponse = (texte: string, stop = "end_turn") => ({ stop_reason: stop, content: [{ type: "thinking" }, { type: "text", text: texte }] });
-  it("sort les adresses du bloc de texte, nettoyées", () => {
-    expect(lireLecture(reponse('{"adresses":["3 rue des Carmes 54000 Nancy"," ",42,"3 rue des carmes 54000 nancy"]}'))).toEqual({ adresses: ["3 rue des Carmes 54000 Nancy"] });
+  it("sort les adresses du bloc de texte, nettoyées, doublons gardés (un par colis)", () => {
+    expect(lireLecture(reponse('{"adresses":["3 rue des Carmes 54000 Nancy"," ",42,"3 rue des carmes 54000 nancy"]}'))).toEqual({ adresses: ["3 rue des Carmes 54000 Nancy", "3 rue des carmes 54000 nancy"] });
   });
   it("renvoie un message si la réponse est coupée, refusée ou illisible", () => {
     expect(lireLecture(reponse('{"adresses":["3 rue', "max_tokens"))).toHaveProperty("erreur");
@@ -60,14 +67,28 @@ describe("heures de Paris", () => {
 });
 
 describe("ordre de passage", () => {
-  const t = { jour: "2026-11-23", heure_depart: "08:00", minutes_par_arret: 2.5, depart_lat: 48.69, depart_lon: 6.18 };
-  it("demande un véhicule qui part du dépôt et y revient, une livraison par arrêt", () => {
-    const r = requeteOptimisation(t, [{ lat: 48.7, lon: 6.2 }, { lat: 48.68, lon: 6.17 }]);
+  const t = { jour: "2026-11-23", heure_depart: "08:00", minutes_par_colis: 1.5, depart_lat: 48.69, depart_lon: 6.18, arrivee_mode: "depart" as const, arrivee_lat: null, arrivee_lon: null };
+  const arrets = [{ lat: 48.7, lon: 6.2, colis: 1, avant: null }, { lat: 48.68, lon: 6.17, colis: 3, avant: "12:00:00" }];
+  it("demande un véhicule qui part du dépôt et y revient, une livraison par arrêt, temps selon les colis", () => {
+    const r = requeteOptimisation(t, arrets);
     expect(r.considerRoadTraffic).toBe(true);
     expect(r.model.shipments).toHaveLength(2);
-    expect(r.model.shipments[1].deliveries[0]).toEqual({ arrivalLocation: { latitude: 48.68, longitude: 6.17 }, duration: "150s" });
+    expect(r.model.shipments[0].deliveries[0]).toEqual({ arrivalLocation: { latitude: 48.7, longitude: 6.2 }, duration: "90s" });
     expect(r.model.vehicles[0].startLocation).toEqual(r.model.vehicles[0].endLocation);
     expect([r.model.globalStartTime, r.model.globalEndTime]).toEqual(["2026-11-23T07:00:00.000Z", "2026-11-24T07:00:00.000Z"]);
+  });
+  it("« livrer avant midi » est un horaire souple à l'heure de Paris : l'arrêt n'est jamais écarté", () => {
+    const livraison = requeteOptimisation(t, arrets).model.shipments[1].deliveries[0];
+    expect(livraison.duration).toBe("270s");
+    expect(livraison.timeWindows).toEqual([{ softEndTime: "2026-11-23T11:00:00.000Z", costPerHourAfterSoftEndTime: 1000 }]);
+    expect(requeteOptimisation(t, arrets).model.shipments[1]).not.toHaveProperty("penaltyCost");
+  });
+  it("arrivée à une autre adresse, ou fin au dernier arrêt", () => {
+    expect(requeteOptimisation({ ...t, arrivee_mode: "adresse", arrivee_lat: 48.6, arrivee_lon: 6.1 }, arrets).model.vehicles[0].endLocation).toEqual({ latitude: 48.6, longitude: 6.1 });
+    expect(requeteOptimisation({ ...t, arrivee_mode: "dernier" }, arrets).model.vehicles[0]).not.toHaveProperty("endLocation");
+  });
+  it("repère une arrivée après l'heure limite", () => {
+    expect([enRetard("12:05:00", "12:00:00"), enRetard("11:59", "12:00:00"), enRetard(null, "12:00"), enRetard("12:30", null)]).toEqual([true, false, false, false]);
   });
   it("lit l'ordre, les heures d'arrivée, la distance et la durée ; un index absent vaut 0", () => {
     const reponse = {
@@ -78,7 +99,7 @@ describe("ordre de passage", () => {
       }],
       skippedShipments: [{ index: 1 }],
     };
-    expect(lireOptimisation(reponse, 3)).toEqual({ passages: [{ index: 2, arrivee: "08:12" }, { index: 0, arrivee: "08:30" }], oublies: [1], km: 23.5, minutes: 70 });
+    expect(lireOptimisation(reponse, 3)).toEqual({ passages: [{ index: 2, arrivee: "08:12" }, { index: 0, arrivee: "08:30" }], oublies: [1], km: 23.5, minutes: 70, fin: "09:10" });
   });
   it("refuse une réponse vide, un index hors liste ou en double", () => {
     expect(lireOptimisation({ routes: [{}] }, 3)).toHaveProperty("erreur");

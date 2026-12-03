@@ -203,6 +203,16 @@ a.bouton:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; 
 .choix-vehicule { max-width: 360px; margin-bottom: 14px; }
 .liste.arrets { margin-top: 12px; }
 .guidage-tournee { display: grid; gap: 8px; margin-top: 12px; }
+.pastilles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.etiquette.retard { color: var(--warn); background: color-mix(in srgb, var(--warn) 11%, transparent); }
+.reglages { margin-top: 8px; }
+.reglages summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--accent); width: fit-content; }
+.reglages summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.reglages[open] summary { margin-bottom: 8px; }
+.reglages form { margin-top: 6px; }
+.ligne .reglages .actions { justify-content: flex-start; }
+.reglages .box { flex: 0 0 auto; }
+.ordre { display: flex; gap: 4px; }
 .correction { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .correction .box { flex: 1; min-width: 200px; }
 .correction .box input { font-size: 15px; font-weight: 500; padding: 7px 10px; }
