@@ -175,9 +175,26 @@ function finDeTournee(t: TourneeCalcul) {
   return { endLocation: lieu({ lat: t.depart_lat, lon: t.depart_lon }) };
 }
 
+export type Reprise = { point: Point; instant: Date };
+
+/**
+ * Pendant la tournée du jour, une fois l'heure de départ passée et au moins un arrêt livré ou absent, le recalcul
+ * repart de là où est le chauffeur : le dernier arrêt marqué qui a une position (à défaut le dépôt), maintenant.
+ * Sinon null : départ du dépôt à l'heure prévue.
+ */
+export function reprise(t: TourneeCalcul, marques: (Marque & { lat: number | null; lon: number | null })[], maintenant: Date): Reprise | null {
+  if (!marques.length || DATE_PARIS.format(maintenant).slice(0, 10) !== t.jour || maintenant <= instantParis(t.jour, t.heure_depart)) return null;
+  const quand = (a: Marque) => Date.parse((a.livre_le ?? a.absent_le)!);
+  const places = marques.filter((a) => a.lat !== null && a.lon !== null).sort((x, y) => quand(y) - quand(x));
+  const instant = new Date(Math.floor(maintenant.getTime() / 1000) * 1000);
+  return { point: places.length ? { lat: places[0].lat!, lon: places[0].lon! } : { lat: t.depart_lat, lon: t.depart_lon }, instant };
+}
+
 /** Un véhicule, une livraison par arrêt (temps = colis × temps par colis). L'ordre des livraisons est celui de `arrets`. */
-export function requeteOptimisation(t: TourneeCalcul, arrets: (Point & { colis: number; avant: string | null })[]) {
-  const debut = instantParis(t.jour, t.heure_depart), depot = lieu({ lat: t.depart_lat, lon: t.depart_lon });
+export function requeteOptimisation(t: TourneeCalcul, arrets: (Point & { colis: number; avant: string | null })[], depuis: Reprise | null = null) {
+  const debut = depuis?.instant ?? instantParis(t.jour, t.heure_depart), depart = lieu(depuis?.point ?? { lat: t.depart_lat, lon: t.depart_lon });
+  // Un horaire déjà dépassé au moment de repartir compte à partir de maintenant : l'arrêt passe en tête.
+  const limite = (avant: string) => new Date(Math.max(instantParis(t.jour, avant).getTime(), debut.getTime())).toISOString();
   return {
     timeout: "25s",
     // L'ordre dépend de la circulation estimée par Google à l'heure du départ (le prix ne change pas : facturé par arrêt).
@@ -188,11 +205,11 @@ export function requeteOptimisation(t: TourneeCalcul, arrets: (Point & { colis: 
           arrivalLocation: lieu(a),
           duration: Math.round(a.colis * t.minutes_par_colis * 60) + "s",
           // Horaire « souple » : un retard coûte cher mais l'arrêt n'est jamais écarté (pas de penaltyCost = à livrer).
-          ...(a.avant ? { timeWindows: [{ softEndTime: instantParis(t.jour, a.avant).toISOString(), costPerHourAfterSoftEndTime: COUT_RETARD }] } : {}),
+          ...(a.avant ? { timeWindows: [{ softEndTime: limite(a.avant), costPerHourAfterSoftEndTime: COUT_RETARD }] } : {}),
         }],
       })),
       // Le coût à l'heure fait chercher la tournée la plus courte en temps.
-      vehicles: [{ startLocation: depot, ...finDeTournee(t), costPerHour: 30 }],
+      vehicles: [{ startLocation: depart, ...finDeTournee(t), costPerHour: 30 }],
       globalStartTime: debut.toISOString(),
       globalEndTime: new Date(debut.getTime() + 24 * 3_600_000).toISOString(),
     },

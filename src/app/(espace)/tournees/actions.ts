@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { clientSupabase, entrepriseDuDirigeant } from "@/lib/supabase/serveur";
 import { aujourdhuiParis } from "@/lib/echeances";
-import { MAX_ARRETS, MAX_PHOTOS, RETENTION_JOURS, cleAdresse, lignesAdresses, lireOptimisation, lireTournee, regrouperAdresses, requeteOptimisation, type EtatLivraison, type ModeArrivee } from "@/lib/tournees";
+import { MAX_ARRETS, MAX_PHOTOS, RETENTION_JOURS, cleAdresse, lignesAdresses, etatLivraison, lireOptimisation, lireTournee, regrouperAdresses, reprise, requeteOptimisation, type EtatLivraison, type ModeArrivee } from "@/lib/tournees";
 import { geocoderTout, lirePhotosIA, ordreDePassage } from "@/lib/services";
 
 // « saisie » renvoie ce qui a été tapé : React vide le formulaire après l'envoi et le réaffiche avec.
@@ -229,7 +229,10 @@ export async function supprimerArret(form: FormData) {
   refresh();
 }
 
-/** Calcule l'ordre de passage des arrêts qui ont une position et note l'heure d'arrivée à chacun. */
+/**
+ * Calcule l'ordre de passage des arrêts qui restent à livrer et qui ont une position, et note l'heure d'arrivée à chacun.
+ * Les arrêts livrés ou absents gardent leur place en tête ; pendant la tournée, le calcul repart du dernier d'entre eux.
+ */
 export async function optimiser(_: Retour | null, form: FormData): Promise<Retour> {
   const id = String(form.get("id") ?? "");
   if (!FORMAT_ID.test(id)) return { ok: false, message: "Tournée introuvable. Rechargez la page." };
@@ -239,30 +242,40 @@ export async function optimiser(_: Retour | null, form: FormData): Promise<Retou
   const [{ data: tournee }, { data: liste }] = await Promise.all([
     supabase.from("tournees").select("jour, heure_depart, minutes_par_colis, depart_lat, depart_lon, arrivee_mode, arrivee_lat, arrivee_lon").eq("id", id)
       .maybeSingle<{ jour: string; heure_depart: string; minutes_par_colis: number; depart_lat: number; depart_lon: number; arrivee_mode: ModeArrivee; arrivee_lat: number | null; arrivee_lon: number | null }>(),
-    supabase.from("arrets").select("id, lat, lon, colis, avant").eq("tournee_id", id).order("ordre")
-      .returns<{ id: string; lat: number | null; lon: number | null; colis: number; avant: string | null }[]>(),
+    supabase.from("arrets").select("id, lat, lon, colis, avant, livre_le, absent_le").eq("tournee_id", id).order("ordre")
+      .returns<{ id: string; lat: number | null; lon: number | null; colis: number; avant: string | null; livre_le: string | null; absent_le: string | null }[]>(),
   ]);
   if (!tournee) return { ok: false, message: "Tournée introuvable. Rechargez la page." };
   const tous = liste ?? [];
-  type Place = { id: string; lat: number; lon: number; colis: number; avant: string | null };
-  const places = tous.filter((a): a is Place => a.lat !== null && a.lon !== null);
-  if (places.length < 2) return { ok: false, message: "Il faut au moins deux adresses reconnues pour calculer un ordre de passage." };
+  const marques = tous.filter((a) => etatLivraison(a) !== "a_livrer"), restants = tous.filter((a) => etatLivraison(a) === "a_livrer");
+  if (marques.length && !restants.length) return { ok: false, message: "Tous les arrêts sont livrés ou absents : rien à recalculer." };
+  type Place = (typeof tous)[number] & { lat: number; lon: number };
+  const places = restants.filter((a): a is Place => a.lat !== null && a.lon !== null);
+  if (places.length < (marques.length ? 1 : 2)) {
+    return { ok: false, message: marques.length ? "Aucun arrêt restant n'a d'adresse reconnue." : "Il faut au moins deux adresses reconnues pour calculer un ordre de passage." };
+  }
+  const depuis = reprise(tournee, marques, new Date());
 
-  const envoi = await ordreDePassage(requeteOptimisation(tournee, places));
+  const envoi = await ordreDePassage(requeteOptimisation(tournee, places, depuis));
   if ("erreur" in envoi) return { ok: false, message: envoi.erreur };
   const resultat = lireOptimisation(envoi.reponse, places.length);
   if ("erreur" in resultat) return { ok: false, message: resultat.erreur };
 
-  // Les arrêts visités prennent leur rang et leur heure ; les autres (sans position, ou écartés par le calcul) passent à la fin.
+  // Les arrêts marqués restent en tête (leur heure ne change pas), puis les arrêts visités prennent leur rang et leur heure ;
+  // les autres (sans position, ou écartés par le calcul) passent à la fin.
   const visites = new Set(resultat.passages.map((p) => places[p.index].id));
-  const reste = tous.filter((a) => !visites.has(a.id));
+  const reste = restants.filter((a) => !visites.has(a.id)), k = marques.length, n = k + resultat.passages.length;
   const majs = [
-    ...resultat.passages.map((p, i) => supabase.from("arrets").update({ ordre: i + 1, arrivee: p.arrivee }).eq("id", places[p.index].id)),
-    ...reste.map((a, i) => supabase.from("arrets").update({ ordre: resultat.passages.length + i + 1, arrivee: null }).eq("id", a.id)),
+    ...marques.map((a, i) => supabase.from("arrets").update({ ordre: i + 1 }).eq("id", a.id)),
+    ...resultat.passages.map((p, i) => supabase.from("arrets").update({ ordre: k + i + 1, arrivee: p.arrivee }).eq("id", places[p.index].id)),
+    ...reste.map((a, i) => supabase.from("arrets").update({ ordre: n + i + 1, arrivee: null }).eq("id", a.id)),
   ];
   const echecs = (await Promise.all(majs)).filter((r) => r.error).length;
   if (echecs) return { ok: false, message: "L'ordre a été calculé mais n'a pas pu être enregistré en entier. Relancez le calcul." };
   await supabase.from("tournees").update({ optimisee_le: new Date().toISOString(), km: resultat.km, duree_minutes: resultat.minutes, fin: resultat.fin }).eq("id", id);
   refresh();
-  return { ok: true, message: "Ordre de passage calculé pour " + resultat.passages.length + " arrêts" + (reste.length ? ", " + reste.length + (reste.length > 1 ? " laissés" : " laissé") + " à la fin." : ".") };
+  const pour = marques.length
+    ? "Ordre recalculé pour " + (resultat.passages.length > 1 ? "les " + resultat.passages.length + " arrêts restants" : "le dernier arrêt") + (depuis ? ", à partir du dernier arrêt marqué" : "") + " ; distance, durée et fin ne comptent que ce qui reste"
+    : "Ordre de passage calculé pour " + resultat.passages.length + " arrêts";
+  return { ok: true, message: pour + (reste.length ? ", " + reste.length + (reste.length > 1 ? " laissés" : " laissé") + " à la fin." : ".") };
 }

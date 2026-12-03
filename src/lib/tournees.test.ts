@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bilanLivraisons, dureeFr, enRetard, etatLivraison, heureLivraison, regrouperAdresses, heureParis, instantParis, lireGeocodage, lireLecture, lireOptimisation, lireTournee, requeteOptimisation } from "./tournees";
+import { bilanLivraisons, dureeFr, enRetard, etatLivraison, heureLivraison, regrouperAdresses, heureParis, instantParis, lireGeocodage, lireLecture, lireOptimisation, lireTournee, reprise, requeteOptimisation } from "./tournees";
 
 const lire = (o: Record<string, string>) => (cle: string) => o[cle] ?? "";
 const base = { nom: "Nancy centre", jour: "2026-11-23", depart: "12 rue Saint-Dizier 54000 Nancy", heure_depart: "08:00", minutes_par_colis: "1,5" };
@@ -118,6 +118,25 @@ describe("ordre de passage", () => {
   it("arrivée à une autre adresse, ou fin au dernier arrêt", () => {
     expect(requeteOptimisation({ ...t, arrivee_mode: "adresse", arrivee_lat: 48.6, arrivee_lon: 6.1 }, arrets).model.vehicles[0].endLocation).toEqual({ latitude: 48.6, longitude: 6.1 });
     expect(requeteOptimisation({ ...t, arrivee_mode: "dernier" }, arrets).model.vehicles[0]).not.toHaveProperty("endLocation");
+  });
+  it("pendant la tournée, repart du dernier arrêt marqué, maintenant", () => {
+    const m = (lat: number | null, livre_le: string | null, absent_le: string | null) => ({ lat, lon: lat === null ? null : 6.2, colis: 1, livre_le, absent_le });
+    const marques = [m(48.71, "2026-11-23T08:10:00Z", null), m(48.72, null, "2026-11-23T08:40:00Z"), m(null, "2026-11-23T09:00:00Z", null)];
+    const maintenant = new Date("2026-11-23T09:05:30.400Z");
+    // Le plus récent sans position est ignoré ; l'absent de 09:40 à Paris est le dernier placé.
+    expect(reprise(t, marques, maintenant)).toEqual({ point: { lat: 48.72, lon: 6.2 }, instant: new Date("2026-11-23T09:05:30Z") });
+    expect(reprise(t, [m(null, "2026-11-23T09:00:00Z", null)], maintenant)?.point).toEqual({ lat: 48.69, lon: 6.18 });
+    expect(reprise(t, [], maintenant)).toBeNull();
+    expect(reprise(t, marques, new Date("2026-11-23T06:30:00Z"))).toBeNull(); // avant 08:00 à Paris
+    expect(reprise(t, marques, new Date("2026-11-24T09:00:00Z"))).toBeNull(); // un autre jour
+    const r = requeteOptimisation(t, arrets, reprise(t, marques, maintenant));
+    expect(r.model.vehicles[0].startLocation).toEqual({ latitude: 48.72, longitude: 6.2 });
+    expect(r.model.vehicles[0].endLocation).toEqual({ latitude: 48.69, longitude: 6.18 });
+    expect(r.model.globalStartTime).toBe("2026-11-23T09:05:30.000Z");
+    // « Avant 12:00 » n'est pas encore passé ; un horaire dépassé compte à partir de maintenant.
+    expect(r.model.shipments[1].deliveries[0].timeWindows?.[0].softEndTime).toBe("2026-11-23T11:00:00.000Z");
+    const tard = requeteOptimisation(t, [{ ...arrets[1], avant: "09:30" }], reprise(t, marques, maintenant));
+    expect(tard.model.shipments[0].deliveries[0].timeWindows?.[0].softEndTime).toBe("2026-11-23T09:05:30.000Z");
   });
   it("repère une arrivée après l'heure limite", () => {
     expect([enRetard("12:05:00", "12:00:00"), enRetard("11:59", "12:00:00"), enRetard(null, "12:00"), enRetard("12:30", null)]).toEqual([true, false, false, false]);
