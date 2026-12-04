@@ -51,7 +51,7 @@ async function Contenu() {
 
       <section className="panel pad">
         <h2>Ajouter un chauffeur</h2>
-        <p className="sub">Bonii fabrique un lien d&apos;accès : envoyez-le au chauffeur par SMS ou WhatsApp. Il y choisira son mot de passe. Aucun e-mail ne part.</p>
+        <p className="sub">Bonii envoie au chauffeur un lien d&apos;accès par e-mail, et vous l&apos;affiche pour le transmettre aussi par SMS ou WhatsApp. Il y choisira son mot de passe.</p>
         <FormulaireInvitationChauffeur />
       </section>
     </>

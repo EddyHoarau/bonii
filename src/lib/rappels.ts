@@ -15,7 +15,7 @@ export function relancesDuMatin(relances: RelanceDue[], noms: Map<string, string
     .map(({ r, j }) => ({ donneurId: r.donneur_ordre_id, texte: (noms.get(r.donneur_ordre_id) ?? "Contact") + " : " + r.objet + " (" + delai(j) + ")" }));
 }
 
-const echapper = (t: string) => t.replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+export const echapper = (t: string) => t.replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 
 export type Rappel = { sujet: string; texte: string; html: string };
 

@@ -1,7 +1,9 @@
 import "server-only";
-import type { Rappel } from "./rappels";
+import { expediteur } from "./invitation";
 
-export type Email = Rappel & { a: string; desabonnement: string };
+/** Un e-mail : `desabonnement` pour les envois réguliers (rappels), `au_nom_de` affiche « Transports X via Bonii »,
+ *  `repondre_a` fait aller les réponses à cette adresse plutôt qu'à Bonii. */
+export type Email = { a: string; sujet: string; texte: string; html: string; desabonnement?: string; au_nom_de?: string; repondre_a?: string };
 
 /**
  * Envoie des e-mails par lots de 100 (limite de Resend, qui compte un lot comme une seule requête).
@@ -18,9 +20,10 @@ export async function envoyerEmails(emails: Email[], idempotence: string): Promi
       method: "POST",
       headers: { Authorization: "Bearer " + cle, "Content-Type": "application/json", "Idempotency-Key": idempotence + "-" + i / 100 },
       body: JSON.stringify(lot.map((m) => ({
-        from: de, to: [m.a], subject: m.sujet, text: m.texte, html: m.html,
+        from: expediteur(de, m.au_nom_de), to: [m.a], subject: m.sujet, text: m.texte, html: m.html,
+        ...(m.repondre_a && { reply_to: m.repondre_a }),
         // « Se désabonner » en un clic dans Gmail, Outlook et Apple Mail (RFC 8058).
-        headers: { "List-Unsubscribe": "<" + m.desabonnement + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+        ...(m.desabonnement && { headers: { "List-Unsubscribe": "<" + m.desabonnement + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }),
       }))),
       signal: AbortSignal.timeout(15_000),
     });

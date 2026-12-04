@@ -36,7 +36,7 @@ export function NouveauLienChauffeur({ id, nom }: { id: string; nom: string }) {
     <form action={action} className="nouveau-lien">
       <input type="hidden" name="id" value={id} />
       <button type="submit" className="discret" disabled={enCours}><IconeCle />{enCours ? "…" : "Nouveau lien"}</button>
-      {etat?.message && <p className="alerte" role="alert">{etat.message}</p>}
+      {etat?.message && <p className={etat.ok ? "note" : "alerte"} role={etat.ok ? "status" : "alert"}>{etat.message}</p>}
       {etat?.lien && <LienAcces lien={etat.lien} pour={nom} />}
     </form>
   );

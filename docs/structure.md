@@ -161,7 +161,10 @@ Rappel du matin par e-mail (migration `0018_rappels_email.sql`) :
 ## Lot 5 (construit) : accès chauffeur
 
 Le dirigeant ajoute ses chauffeurs dans « Mon équipe » (`/equipe`) : nom et adresse e-mail,
-connexion par lien comme lui. Aucun e-mail d'invitation ne part, c'est à lui de prévenir. Un
+connexion par lien comme lui. Le lien part par e-mail au chauffeur, au nom de l'entreprise
+(« Transports X via Bonii », réponses au dirigeant), et reste affiché pour SMS ou WhatsApp ;
+« Nouveau lien » fait de même, toujours vers l'adresse du compte. Si l'e-mail ne part pas, le
+message le dit. Contenu : `src/lib/invitation.ts`. Un
 compte ne peut appartenir qu'à une seule entreprise. Il confie une tournée à un chauffeur
 depuis la fiche de la tournée.
 
@@ -212,5 +215,5 @@ en tête. Distance, durée et fin ne comptent plus que ce qui reste.
 
 ## À faire ensuite
 
-- E-mails d'invitation des chauffeurs et alertes de messages par e-mail (le rappel du matin est fait).
+- Alertes de messages par e-mail (le rappel du matin et l'invitation des chauffeurs sont faits).
 - Premier essai réel de la lecture des photos et du calcul de l'ordre de passage (lot 2).
