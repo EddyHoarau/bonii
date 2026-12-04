@@ -4,6 +4,7 @@ import { clientSupabase } from "@/lib/supabase/serveur";
 import { CLES_PROFIL, type Profil } from "@/lib/profil";
 import { FormulaireProfil } from "./FormulaireProfil";
 import { PrixDuJour } from "./PrixDuJour";
+import { RappelEmail } from "./RappelEmail";
 import { EntetePage } from "@/components/EntetePage";
 
 export const metadata = { title: "Mes coûts · Bonii" };
@@ -29,6 +30,7 @@ async function Contenu() {
       {/* Le prix du jour arrive après le formulaire : un service public lent ne retarde pas la page. */}
       <Suspense><PrixDuJour supabase={supabase} /></Suspense>
       <FormulaireProfil profil={profil} />
+      <RappelEmail supabase={supabase} />
     </section>
   );
 }

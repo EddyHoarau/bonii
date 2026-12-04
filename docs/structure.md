@@ -141,7 +141,22 @@ Prix du carburant (données publiques du ministère de l'Économie, prix-carbura
   sont gardés une heure par zone (`"use cache"`, `src/lib/services.ts`) ; une panne affiche « prix
   indisponibles » sans être gardée. Rien n'est stocké en base. Calculs : `src/lib/carburant.ts`.
 
-Reste à faire : l'envoi des rappels par e-mail (aucun service d'envoi n'est branché).
+Rappel du matin par e-mail (migration `0018_rappels_email.sql`) :
+- La même tâche du matin envoie au dirigeant **un e-mail, seulement s'il y a quelque chose** : les
+  relances du jour (et, le lundi, celles en retard) et les mêmes échéances de véhicules que la
+  notification. Contenu : `src/lib/rappels.ts` ; envoi : `src/lib/email.ts`, par le service Resend.
+- Une clé d'envoi par jour (`Idempotency-Key`) : si Vercel lance la tâche deux fois, personne ne reçoit
+  deux e-mails. Une panne d'e-mail n'empêche pas les notifications.
+- **Se désabonner** : lien en bas de l'e-mail et bouton « Se désabonner » de Gmail et Outlook
+  (`/desabonnement`, sans connexion). Le lien est signé (HMAC avec `CRON_SECRET`) : on ne
+  désabonne personne d'autre en changeant l'adresse. Ouvrir le lien ne change rien, il faut toucher le
+  bouton (les antivirus des messageries ouvrent les liens). « Mes coûts » arrête ou rétablit le rappel.
+- `desabonnements_email` : chacun ne voit, n'ajoute et ne retire que sa ligne, dans une entreprise dont
+  il est membre ; elle part avec lui s'il quitte l'entreprise.
+- Clés : `RESEND_API_KEY` (secrète) et `EMAIL_EXPEDITEUR` (« Bonii <rappels@domaine> », domaine vérifié
+  chez Resend), dans `.env.local` et dans Vercel. Sans elles, la tâche du matin le signale (`erreurEmails`).
+- Essai : `/cron/echeances?entreprise=<id>` (avec la clé) n'envoie qu'à cette entreprise. Les comptes en
+  `.invalid` sont sautés.
 
 ## Lot 5 (construit) : accès chauffeur
 
@@ -197,5 +212,5 @@ en tête. Distance, durée et fin ne comptent plus que ce qui reste.
 
 ## À faire ensuite
 
-- Un service d'envoi d'e-mails : invitations, rappels d'échéances et de relances, alertes de messages.
+- E-mails d'invitation des chauffeurs et alertes de messages par e-mail (le rappel du matin est fait).
 - Premier essai réel de la lecture des photos et du calcul de l'ordre de passage (lot 2).

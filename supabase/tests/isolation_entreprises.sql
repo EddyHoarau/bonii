@@ -558,6 +558,56 @@ begin
   end;
   execute 'reset role';
 
+  -- 0018 : désabonnements du rappel par e-mail. Chacun le sien, dans une entreprise dont il est membre.
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  insert into public.desabonnements_email (entreprise_id, user_id) values (ea, a);
+  begin
+    insert into public.desabonnements_email (entreprise_id, user_id) values (ea, c);
+    raise exception 'ÉCHEC : A désabonne son chauffeur';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.desabonnements_email (entreprise_id, user_id) values (eb, a);
+    raise exception 'ÉCHEC : A se désabonne dans l''entreprise B';
+  exception when foreign_key_violation then null;
+  end;
+  select count(*) into n from public.desabonnements_email; if n <> 1 then raise exception 'ÉCHEC : A voit % désabonnements (attendu 1)', n; end if;
+  begin
+    update public.desabonnements_email set cree_le = now() where user_id = a;
+    raise exception 'ÉCHEC : un désabonnement se modifie';
+  exception when insufficient_privilege then null;
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.desabonnements_email; if n <> 0 then raise exception 'ÉCHEC : B voit le désabonnement de A'; end if;
+  delete from public.desabonnements_email; get diagnostics n = row_count; if n <> 0 then raise exception 'ÉCHEC : B réabonne A'; end if;
+  begin
+    insert into public.desabonnements_email (entreprise_id, user_id) values (ea, a);
+    raise exception 'ÉCHEC : B désabonne A';
+  exception when insufficient_privilege then null;
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.desabonnements_email; if n <> 0 then raise exception 'ÉCHEC : C voit le désabonnement de son dirigeant'; end if;
+  delete from public.desabonnements_email; get diagnostics n = row_count; if n <> 0 then raise exception 'ÉCHEC : C réabonne son dirigeant'; end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  delete from public.desabonnements_email; get diagnostics n = row_count; if n <> 1 then raise exception 'ÉCHEC : A ne peut pas se réabonner'; end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  execute 'set local role anon';
+  begin
+    select count(*) into n from public.desabonnements_email;
+    raise exception 'ÉCHEC : un visiteur non connecté lit les désabonnements';
+  exception when insufficient_privilege then null;
+  end;
+  execute 'reset role';
+  insert into public.desabonnements_email (entreprise_id, user_id) values (ea, c);
+
   -- C ne peut plus retirer sa note une fois validée ; s'il quitte l'entreprise, sa tournée redevient libre.
   perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
@@ -572,6 +622,7 @@ begin
   if n <> 2 then raise exception 'ÉCHEC : les signalements du chauffeur parti n''ont pas survécu (% restants)', n; end if;
   select count(*) into n from public.abonnements_push where user_id = c; if n <> 0 then raise exception 'ÉCHEC : les téléphones du chauffeur parti reçoivent encore les alertes'; end if;
   select count(*) into n from public.abonnements_push where user_id = d; if n <> 1 then raise exception 'ÉCHEC : le départ de C a retiré le téléphone de D'; end if;
+  select count(*) into n from public.desabonnements_email where user_id = c; if n <> 0 then raise exception 'ÉCHEC : le désabonnement du chauffeur parti est resté'; end if;
 
   -- 3. Visiteur non connecté : aucun accès.
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);

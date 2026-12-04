@@ -1,6 +1,7 @@
 "use server";
 
-import { clientSupabase } from "@/lib/supabase/serveur";
+import { refresh } from "next/cache";
+import { clientSupabase, entrepriseDuDirigeant } from "@/lib/supabase/serveur";
 import { CLES_PROFIL } from "@/lib/profil";
 
 // « saisie » renvoie ce qui a été tapé : React vide le formulaire après l'envoi et le réaffiche avec.
@@ -31,4 +32,16 @@ export async function enregistrerProfil(_: EtatProfil, form: FormData): Promise<
   const { data: maj, error } = await supabase.from("profils_couts").update(valeurs).eq("entreprise_id", membre.entreprise_id).select("entreprise_id");
   if (error || !maj?.length) return echec("Enregistrement impossible" + (error ? " : " + error.message : "."));
   return { ok: true, message: "Coûts enregistrés. Les prochains calculs partent de ces valeurs.", saisie };
+}
+
+/** Rappel du matin par e-mail : « non » l'arrête, « oui » le rétablit. RLS : chacun ne touche que sa ligne. */
+export async function changerRappelEmail(form: FormData) {
+  const { supabase, entrepriseId } = await entrepriseDuDirigeant();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub;
+  if (!entrepriseId || !userId) return;
+  const table = supabase.from("desabonnements_email");
+  if (form.get("rappel") === "non") await table.upsert({ entreprise_id: entrepriseId, user_id: userId }, { onConflict: "entreprise_id,user_id", ignoreDuplicates: true });
+  else await table.delete().eq("entreprise_id", entrepriseId).eq("user_id", userId);
+  refresh();
 }
