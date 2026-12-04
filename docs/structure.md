@@ -108,9 +108,30 @@ Signalements des chauffeurs (lot véhicules, étape B, migration `0016_signaleme
 - Un chauffeur ne voit que ses signalements et ses photos. S'il quitte l'entreprise, ses signalements
   restent dans l'historique du véhicule. Supprimer le véhicule efface ses signalements et leurs photos.
 
+Notifications sur les téléphones (lot véhicules, étape C, migration `0017_notifications.sql`) :
+- Bonii **s'installe comme une application** (`src/app/manifest.ts`, icônes dans `public/`). Sur iPhone
+  (iOS 16.4 et plus), les notifications ne marchent qu'une fois Bonii ajouté à l'écran d'accueil : un
+  bandeau l'explique. Ailleurs, un bandeau propose « Activer les notifications », une fois par appareil.
+- Le **service worker** `public/sw.js` ne fait qu'afficher les notifications et ouvrir la bonne page au
+  toucher. Il ne met rien en cache : le hors connexion reste celui de Next.
+- Qui est prévenu : le dirigeant à chaque nouveau signalement (pas pour un contrôle où tout va bien),
+  message ou note de frais d'un chauffeur ; le chauffeur quand son dirigeant lui écrit ou répond à un
+  signalement. L'envoi part après la réponse (`after`) : une alerte perdue ne fait jamais échouer un
+  enregistrement, et un envoi rejoué au retour du réseau ne prévient pas deux fois.
+- **Chaque matin** (tâche Vercel `/cron/echeances`, 5 h UTC, dans `vercel.json`) : le dirigeant reçoit les
+  échéances à 30, 7 et 1 jour(s) et le jour même ; le lundi, en plus, les retards et la vidange à moins de
+  1 000 km. La route refuse tout appel sans `CRON_SECRET`, clé que seul Vercel connaît.
+- Les abonnements (`abonnements_push`) : chacun ne voit et ne retire que les siens ; on s'abonne par la
+  fonction `abonner_push()`, qui vérifie l'entreprise et n'accepte que les services d'envoi de Google,
+  Mozilla, Apple et Microsoft. Seul le serveur les lit tous (clé secrète, `src/lib/push.ts`) pour envoyer.
+  Un abonnement que le service déclare périmé est retiré. À la déconnexion, le téléphone se désabonne :
+  la personne suivante ne reçoit pas les alertes de la précédente.
+- Clés : `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` et `CRON_SECRET`, dans `.env.local` et
+  dans Vercel (production). La clé privée et le secret n'apparaissent nulle part ailleurs.
+
 Reste à faire : le prix du carburant autour d'un trajet à partir des données publiques,
 et l'envoi des rappels par e-mail (aucun service d'envoi
-n'est branché ; les rappels ne s'affichent que dans l'application).
+n'est branché).
 
 ## Lot 5 (construit) : accès chauffeur
 
@@ -125,8 +146,8 @@ arrêt par arrêt, avec l'heure prévue et un bouton de guidage. Il dépose ses 
 Il ne voit jamais les coûts, les simulations, le carnet ni les véhicules : ce sont les règles
 RLS qui le garantissent, pas les écrans. Migration : `0007_chauffeurs.sql`.
 
-Limites connues : pas de photo du ticket sur une note de frais, pas d'alerte à l'arrivée d'un
-message (il faut recharger la page).
+Limites connues : pas de photo du ticket sur une note de frais ; un nouveau message s'affiche en
+rechargeant la page (une notification prévient sur les téléphones où elles sont activées).
 
 ## Tournées, suite (construit)
 

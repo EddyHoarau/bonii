@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 
 /**
  * Client avec la clé SECRÈTE : il passe outre les règles RLS.
- * Uniquement côté serveur, uniquement pour créer une entreprise et inviter son dirigeant.
+ * Uniquement côté serveur : créer une entreprise, inviter son dirigeant, envoyer les notifications (lib/push.ts).
  */
 export function clientAdmin() {
   const cle = process.env.SUPABASE_SECRET_KEY;

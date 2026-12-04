@@ -3,6 +3,8 @@
 import { refresh } from "next/cache";
 import { membreConnecte } from "@/lib/supabase/serveur";
 import { dejaEnvoye, estStatutNote, lireEnvoi, lireNote } from "@/lib/equipe";
+import { eur2 } from "@/lib/format";
+import { prevenirDirigeants } from "@/lib/push";
 
 export type EtatNote = { ok: boolean; message: string; saisie: Record<string, string> } | null;
 
@@ -21,6 +23,8 @@ export async function ajouterNote(_: EtatNote, form: FormData): Promise<EtatNote
   const envoi = lireEnvoi(form.get("envoi"));
   const { error } = await supabase.from("notes_frais").insert({ entreprise_id: entrepriseId, user_id: userId, envoi, ...lu.fiche });
   if (error && !dejaEnvoye(envoi, error)) return echec("Enregistrement impossible : " + error.message);
+  const { nature, montant, commentaire } = lu.fiche;
+  if (!error) prevenirDirigeants(entrepriseId, userId, (nom) => ({ titre: "Note de frais de " + nom, texte: nature + " : " + eur2(montant) + (commentaire ? ". " + commentaire : ""), lien: "/frais" }));
   refresh();
   return { ok: true, message: "Note déposée. Votre dirigeant la verra.", saisie: { ...saisie, montant: "", commentaire: "" } };
 }

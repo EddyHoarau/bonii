@@ -39,7 +39,7 @@ async function Contenu({ searchParams }: { searchParams: PageProps<"/messages">[
 
   return (
     <>
-      <EntetePage titre={dirigeant ? "Messages avec " + autre : "Messages avec votre dirigeant"} sous="Les nouveaux messages apparaissent en rechargeant la page. Aucune alerte n&apos;est envoyée." />
+      <EntetePage titre={dirigeant ? "Messages avec " + autre : "Messages avec votre dirigeant"} sous="Les nouveaux messages apparaissent en rechargeant la page. Une notification arrive sur les téléphones où elles sont activées." />
       <section className="panel pad">
         {messages.length === 0 ? (
           <p className="note vide">Aucun message pour l&apos;instant.</p>

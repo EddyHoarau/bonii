@@ -17,8 +17,13 @@ export async function seConnecter(_: EtatConnexion, form: FormData): Promise<Eta
   redirect("/");
 }
 
-export async function seDeconnecter() {
+/** « abonnement » : adresse d'envoi des notifications de ce téléphone. Retirée avant la sortie, pour que
+ *  la personne suivante sur le même téléphone ne reçoive pas les alertes de celle qui s'en va. */
+export async function seDeconnecter(form?: FormData) {
   const supabase = await clientSupabase();
+  const abonnement = form?.get("abonnement");
+  // RLS : on ne retire que ses propres abonnements.
+  if (typeof abonnement === "string" && abonnement) await supabase.from("abonnements_push").delete().eq("endpoint", abonnement);
   await supabase.auth.signOut();
   redirect("/connexion");
 }

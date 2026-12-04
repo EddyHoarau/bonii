@@ -4,7 +4,8 @@ import { refresh } from "next/cache";
 import { membreConnecte } from "@/lib/supabase/serveur";
 import { aujourdhuiParis, dateFr, jourParis } from "@/lib/echeances";
 import { dejaEnvoye, lireEnvoi, lireMessage } from "@/lib/equipe";
-import { MAX_PHOTOS_SIGNALEMENT, TAILLE_MAX_PHOTO, TYPE_CARNET_POUR, cheminPhoto, estStatutSignalement, libelleSignalement, lireSignalement, type TypeSignalement } from "@/lib/signalements";
+import { prevenir, prevenirDirigeants } from "@/lib/push";
+import { MAX_PHOTOS_SIGNALEMENT, POINTS_CONTROLE, TAILLE_MAX_PHOTO, TYPE_CARNET_POUR, cheminPhoto, estStatutSignalement, libelleSignalement, libelleUrgence, lireSignalement, resumeControle, type TypeSignalement } from "@/lib/signalements";
 
 export type EtatSignalement = { ok: boolean; message: string; saisie: Record<string, string> } | null;
 
@@ -35,6 +36,19 @@ export async function envoyerSignalement(_: EtatSignalement, form: FormData): Pr
   // RLS : signalement au nom de la personne connectée, dans son entreprise, sur un véhicule de cette entreprise (clé étrangère).
   const { error } = await supabase.from("signalements").insert({ entreprise_id: entrepriseId, vehicule_id: saisie.vehicule, auteur_id: userId, envoi, photos: chemins, ...lu.fiche });
   if (error && !dejaEnvoye(envoi, error)) return echec("Enregistrement impossible : " + error.message);
+  // Un contrôle où tout va bien n'est qu'un historique : personne n'est dérangé.
+  const f = lu.fiche, controle = f.type === "controle";
+  if (!error && (!controle || POINTS_CONTROLE.some(([p]) => f[p] === false))) {
+    prevenirDirigeants(entrepriseId, userId, async (nom) => {
+      const { data } = await supabase.rpc("vehicules_equipe");
+      const vehicule = ((data ?? []) as { id: string; nom: string }[]).find((v) => v.id === saisie.vehicule)?.nom ?? "véhicule";
+      return {
+        titre: (controle ? "Contrôle visuel" : libelleSignalement(f.type)) + ", " + vehicule,
+        texte: [nom, controle ? resumeControle(f) : libelleUrgence(f.urgence), f.note].filter(Boolean).join(". "),
+        lien: "/signalements",
+      };
+    });
+  }
   refresh();
   return {
     ok: true,
@@ -93,6 +107,7 @@ export async function repondreSignalement(form: FormData): Promise<boolean> {
   // RLS : le dirigeant n'écrit que dans les fils de son entreprise.
   const { error } = await supabase.from("messages").insert({ entreprise_id: entrepriseId, chauffeur_id: s.auteur_id, auteur_id: userId, texte: message, envoi });
   if (error && !dejaEnvoye(envoi, error)) return false;
+  if (!error) prevenir(entrepriseId, s.auteur_id, { titre: "Message de votre dirigeant", texte: message, lien: "/messages" });
   refresh();
   return true;
 }

@@ -153,6 +153,9 @@ a.lien { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
 .alerte { color: var(--warn); font-size: 14px; margin: 0 0 12px; }
 .hors-connexion { position: sticky; top: 0; z-index: 20; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, #fff); color: var(--warn); font-size: 14px; font-weight: 600; }
 .stack-form .alerte { margin: 0; }
+.bandeau-notifications { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); color: var(--ink); font-size: 14px; }
+.bandeau-notifications p { flex: 1 1 260px; margin: 0; }
+.bandeau-notifications .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Simulations enregistrées */
 .etat-ok { --v: var(--ok); }

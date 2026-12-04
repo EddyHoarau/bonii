@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { membreConnecte } from "@/lib/supabase/serveur";
 import { dejaEnvoye, lireEnvoi, lireMessage } from "@/lib/equipe";
+import { prevenir, prevenirDirigeants } from "@/lib/push";
 
 export type EtatMessage = { ok: boolean; message: string; saisie: string } | null;
 
@@ -23,6 +24,11 @@ export async function envoyerMessage(_: EtatMessage, form: FormData): Promise<Et
   const envoi = lireEnvoi(form.get("envoi"));
   const { error } = await supabase.from("messages").insert({ entreprise_id: entrepriseId, chauffeur_id: fil, auteur_id: userId, texte, envoi });
   if (error && !dejaEnvoye(envoi, error)) return echec("Envoi impossible : " + error.message);
+  // Un envoi rejoué (déjà enregistré) ne prévient pas une seconde fois.
+  if (!error) {
+    if (role !== "dirigeant") prevenirDirigeants(entrepriseId, userId, (nom) => ({ titre: "Message de " + nom, texte, lien: "/messages?avec=" + userId }));
+    else if (fil !== userId) prevenir(entrepriseId, fil, { titre: "Message de votre dirigeant", texte, lien: "/messages" });
+  }
   refresh();
   return { ok: true, message: "", saisie: "" };
 }

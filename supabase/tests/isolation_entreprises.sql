@@ -502,6 +502,62 @@ begin
   end;
   execute 'reset role';
 
+  -- 0017 : abonnements aux notifications. Chacun les siens ; un téléphone repris change de titulaire.
+  perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  if not public.abonner_push(ea, 'https://fcm.googleapis.com/fcm/send/test-c1', repeat('x', 87), repeat('y', 22)) then raise exception 'ÉCHEC : C ne peut pas abonner son téléphone'; end if;
+  if not public.abonner_push(ea, 'https://updates.push.services.mozilla.com/wpush/v2/test-c2', repeat('x', 87), repeat('y', 22)) then raise exception 'ÉCHEC : C ne peut pas abonner un second téléphone'; end if;
+  if public.abonner_push(eb, 'https://web.push.apple.com/test-c3', repeat('x', 87), repeat('y', 22)) then raise exception 'ÉCHEC : C s''abonne dans l''entreprise B'; end if;
+  begin
+    perform public.abonner_push(ea, 'https://exemple.invalid/fcm.googleapis.com/x', repeat('x', 87), repeat('y', 22));
+    raise exception 'ÉCHEC : une adresse d''envoi quelconque est acceptée';
+  exception when check_violation then null;
+  end;
+  begin
+    perform public.abonner_push(ea, 'http://fcm.googleapis.com/fcm/send/x', repeat('x', 87), repeat('y', 22));
+    raise exception 'ÉCHEC : une adresse d''envoi non chiffrée est acceptée';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.abonnements_push (endpoint, entreprise_id, user_id, cle_p256dh, cle_auth)
+      values ('https://fcm.googleapis.com/fcm/send/test-direct', ea, d, repeat('x', 87), repeat('y', 22));
+    raise exception 'ÉCHEC : C écrit directement dans la table des abonnements';
+  exception when insufficient_privilege then null;
+  end;
+  select count(*) into n from public.abonnements_push; if n <> 2 then raise exception 'ÉCHEC : C voit % abonnements (attendu 2)', n; end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.abonnements_push; if n <> 0 then raise exception 'ÉCHEC : D voit les abonnements de C'; end if;
+  delete from public.abonnements_push; get diagnostics n = row_count; if n <> 0 then raise exception 'ÉCHEC : D retire les abonnements de C'; end if;
+  if not public.abonner_push(ea, 'https://updates.push.services.mozilla.com/wpush/v2/test-c2', repeat('x', 87), repeat('y', 22)) then raise exception 'ÉCHEC : D ne peut pas reprendre le téléphone de C'; end if;
+  select count(*) into n from public.abonnements_push; if n <> 1 then raise exception 'ÉCHEC : D voit % abonnements (attendu 1)', n; end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.abonnements_push; if n <> 0 then raise exception 'ÉCHEC : le dirigeant A voit les abonnements de ses chauffeurs'; end if;
+  delete from public.abonnements_push; get diagnostics n = row_count; if n <> 0 then raise exception 'ÉCHEC : le dirigeant A retire les abonnements de ses chauffeurs'; end if;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', json_build_object('sub', b, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.abonnements_push; if n <> 0 then raise exception 'ÉCHEC : B voit les abonnements de A'; end if;
+  if public.abonner_push(ea, 'https://fcm.googleapis.com/fcm/send/test-c1', repeat('x', 87), repeat('y', 22)) then raise exception 'ÉCHEC : B prend un téléphone de A'; end if;
+  execute 'reset role';
+  select count(*) into n from public.abonnements_push where user_id = c and entreprise_id = ea; if n <> 1 then raise exception 'ÉCHEC : C garde % abonnements (attendu 1)', n; end if;
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  execute 'set local role anon';
+  begin
+    select count(*) into n from public.abonnements_push;
+    raise exception 'ÉCHEC : un visiteur non connecté lit les abonnements';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.abonner_push(ea, 'https://fcm.googleapis.com/fcm/send/test-anon', repeat('x', 87), repeat('y', 22));
+    raise exception 'ÉCHEC : un visiteur non connecté abonne un téléphone';
+  exception when insufficient_privilege then null;
+  end;
+  execute 'reset role';
+
   -- C ne peut plus retirer sa note une fois validée ; s'il quitte l'entreprise, sa tournée redevient libre.
   perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
@@ -514,6 +570,8 @@ begin
   select count(*) into n from public.notes_frais where user_id = c; if n <> 0 then raise exception 'ÉCHEC : les notes du chauffeur parti sont restées'; end if;
   select count(*) into n from public.signalements where entreprise_id = ea and auteur_id is null;
   if n <> 2 then raise exception 'ÉCHEC : les signalements du chauffeur parti n''ont pas survécu (% restants)', n; end if;
+  select count(*) into n from public.abonnements_push where user_id = c; if n <> 0 then raise exception 'ÉCHEC : les téléphones du chauffeur parti reçoivent encore les alertes'; end if;
+  select count(*) into n from public.abonnements_push where user_id = d; if n <> 1 then raise exception 'ÉCHEC : le départ de C a retiré le téléphone de D'; end if;
 
   -- 3. Visiteur non connecté : aucun accès.
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
