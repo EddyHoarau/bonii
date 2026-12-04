@@ -69,7 +69,7 @@ s'affichent en nombre à côté de « Mon carnet ». Le nom tapé dans une simul
 au carnet (un nom nouveau y entre comme prospect) ; la simulation garde aussi le nom tel
 qu'il a été tapé. Migration : `0004_carnet.sql`.
 
-## Lot 4 (construit, sauf le carburant) : véhicules et rappels
+## Lot 4 (construit) : véhicules et rappels
 
 Véhicules (`/vehicules`, fiche sur `/vehicules/fiche`) réservés au dirigeant : prochaines
 échéances du contrôle technique, de l'assurance et des pneus, à l'orange 30 jours avant et
@@ -129,9 +129,19 @@ Notifications sur les téléphones (lot véhicules, étape C, migration `0017_no
 - Clés : `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` et `CRON_SECRET`, dans `.env.local` et
   dans Vercel (production). La clé privée et le secret n'apparaissent nulle part ailleurs.
 
-Reste à faire : le prix du carburant autour d'un trajet à partir des données publiques,
-et l'envoi des rappels par e-mail (aucun service d'envoi
-n'est branché).
+Prix du carburant (données publiques du ministère de l'Économie, prix-carburants.gouv.fr, sans clé) :
+- **« Faire le plein »** sur la fiche de la tournée et dans « Ma tournée » du chauffeur : les 5 stations
+  les moins chères en gazole à moins de 2 km du départ ou d'un arrêt, prix TTC, date du prix (ceux de
+  plus de 7 jours sont écartés), automate 24 h/24 et bouton de guidage. Les distances sont à vol
+  d'oiseau : Bonii connaît les arrêts, pas la route entre eux.
+- **« Mes coûts »** propose le prix médian du jour à moins de 5 km du départ de la dernière tournée,
+  en TTC et hors taxe (TVA de 20 % retirée, récupérable en entier sur le gazole d'un utilitaire) ;
+  « Utiliser ce prix » le reporte dans « Gazole hors taxe », à enregistrer.
+- Seul un rectangle arrondi au kilomètre part chez le service public, jamais les adresses. Les prix
+  sont gardés une heure par zone (`"use cache"`, `src/lib/services.ts`) ; une panne affiche « prix
+  indisponibles » sans être gardée. Rien n'est stocké en base. Calculs : `src/lib/carburant.ts`.
+
+Reste à faire : l'envoi des rappels par e-mail (aucun service d'envoi n'est branché).
 
 ## Lot 5 (construit) : accès chauffeur
 
@@ -187,6 +197,5 @@ en tête. Distance, durée et fin ne comptent plus que ce qui reste.
 
 ## À faire ensuite
 
-- Prix du carburant autour d'un trajet, à partir des données publiques.
 - Un service d'envoi d'e-mails : invitations, rappels d'échéances et de relances, alertes de messages.
 - Premier essai réel de la lecture des photos et du calcul de l'ordre de passage (lot 2).

@@ -1,6 +1,8 @@
 import type { clientSupabase } from "@/lib/supabase/serveur";
 import { ActualisationAuto } from "./ActualisationAuto";
+import { Suspense } from "react";
 import { EntetePage } from "./EntetePage";
+import { FairePlein } from "./FairePlein";
 import { GuidageTournee } from "./GuidageTournee";
 import { aujourdhuiParis, dateFr } from "@/lib/echeances";
 import { lienGuidage } from "@/lib/equipe";
@@ -8,13 +10,13 @@ import { IconeGuidage } from "@/lib/icones";
 import { bilanLivraisons, etatLivraison, heureLivraison } from "@/lib/tournees";
 import { BoutonsLivraison } from "./BoutonsLivraison";
 
-type Tournee = { id: string; nom: string; jour: string; depart: string; heure_depart: string; optimisee_le: string | null; fin: string | null; vehicule_id: string | null };
+type Tournee = { id: string; nom: string; jour: string; depart: string; depart_lat: number | null; depart_lon: number | null; heure_depart: string; optimisee_le: string | null; fin: string | null; vehicule_id: string | null };
 type Arret = { id: string; tournee_id: string; adresse: string; lat: number | null; lon: number | null; arrivee: string | null; colis: number; avant: string | null; livre_le: string | null; absent_le: string | null };
 
 /** Ce que voit un chauffeur : ses tournées d'aujourd'hui et à venir, arrêt par arrêt. Rien d'autre (règles RLS de la migration 0007). */
 export async function EspaceChauffeur({ supabase, userId }: { supabase: Awaited<ReturnType<typeof clientSupabase>>; userId: string }) {
   const aujourdhui = aujourdhuiParis();
-  const { data: t } = await supabase.from("tournees").select("id, nom, jour, depart, heure_depart, optimisee_le, fin, vehicule_id")
+  const { data: t } = await supabase.from("tournees").select("id, nom, jour, depart, depart_lat, depart_lon, heure_depart, optimisee_le, fin, vehicule_id")
     .eq("chauffeur_id", userId).gte("jour", aujourdhui).order("jour").order("heure_depart").returns<Tournee[]>();
   const tournees = t ?? [];
   const { data: a } = tournees.length
@@ -60,6 +62,13 @@ export async function EspaceChauffeur({ supabase, userId }: { supabase: Awaited<
                 </li>
               ); })}
             </ol>
+            <details className="reglages">
+              <summary>Faire le plein</summary>
+              <p className="sub">Les stations les moins chères à moins de 2 km du départ ou d&apos;un arrêt.</p>
+              <Suspense fallback={<p className="note">Recherche des prix…</p>}>
+                <FairePlein points={[{ lat: x.depart_lat, lon: x.depart_lon }, ...stops]} />
+              </Suspense>
+            </details>
           </section>
         );
       })}

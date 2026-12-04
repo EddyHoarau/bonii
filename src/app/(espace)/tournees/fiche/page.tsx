@@ -16,6 +16,7 @@ import { ChoixVehicule } from "./ChoixVehicule";
 import { BoutonsLivraison } from "@/components/BoutonsLivraison";
 import { ActualisationAuto } from "@/components/ActualisationAuto";
 import { EntetePage } from "@/components/EntetePage";
+import { FairePlein } from "@/components/FairePlein";
 import { GuidageTournee } from "@/components/GuidageTournee";
 
 export const metadata = { title: "Tournée · Bonii" };
@@ -31,7 +32,7 @@ export default function PageFicheTournee({ searchParams }: PageProps<"/tournees/
 }
 
 type Tournee = {
-  nom: string; jour: string; depart: string; heure_depart: string; minutes_par_colis: number; optimisee_le: string | null;
+  nom: string; jour: string; depart: string; depart_lat: number | null; depart_lon: number | null; heure_depart: string; minutes_par_colis: number; optimisee_le: string | null;
   km: number | null; duree_minutes: number | null; fin: string | null; chauffeur_id: string | null; vehicule_id: string | null; arrivee_mode: ModeArrivee; arrivee: string | null;
 };
 type Arret = { id: string; adresse: string; reconnue: string | null; lat: number | null; lon: number | null; fiable: boolean; arrivee: string | null; colis: number; avant: string | null; livre_le: string | null; absent_le: string | null };
@@ -51,7 +52,7 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/tournees/fich
   // RLS : une tournée d'une autre entreprise ne revient pas, comme si elle n'existait pas.
   const valide = typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id);
   const { data: tournee } = valide
-    ? await supabase.from("tournees").select("nom, jour, depart, heure_depart, minutes_par_colis, optimisee_le, km, duree_minutes, fin, chauffeur_id, vehicule_id, arrivee_mode, arrivee").eq("id", id).maybeSingle<Tournee>()
+    ? await supabase.from("tournees").select("nom, jour, depart, depart_lat, depart_lon, heure_depart, minutes_par_colis, optimisee_le, km, duree_minutes, fin, chauffeur_id, vehicule_id, arrivee_mode, arrivee").eq("id", id).maybeSingle<Tournee>()
     : { data: null };
   if (!valide || !tournee) {
     return <section className="panel pad"><h2>Tournée introuvable</h2><p className="note">Elle a peut-être été effacée, comme toutes les tournées de plus de 7 jours. <Link className="lien" href="/tournees">Retour à mes tournées</Link></p></section>;
@@ -155,6 +156,14 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/tournees/fich
             {arrets.length > 1 && <BoutonOptimiser tourneeId={id} refaire={!!tournee.optimisee_le} />}
           </>
         )}
+      </section>
+
+      <section className="panel pad">
+        <h2>Faire le plein</h2>
+        <p className="sub">Les stations les moins chères à moins de 2 km du départ ou d&apos;un arrêt.</p>
+        <Suspense fallback={<p className="note">Recherche des prix…</p>}>
+          <FairePlein points={[{ lat: tournee.depart_lat, lon: tournee.depart_lon }, ...arrets]} />
+        </Suspense>
       </section>
 
       <section className="panel pad">

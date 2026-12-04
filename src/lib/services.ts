@@ -1,12 +1,14 @@
 import "server-only";
+import { cacheLife } from "next/cache";
 import { headers } from "next/headers";
+import { lireStations, type Station } from "@/lib/carburant";
 import { CONSIGNE_LECTURE, SCHEMA_LECTURE, lireGeocodage, lireLecture, type Position } from "@/lib/tournees";
 
 // Les trois services extérieurs du lot 2. Uniquement côté serveur : les clés ne vont jamais dans le navigateur.
 //   ANTHROPIC_API_KEY             lecture des photos (API Claude)
 //   GCP_PROJECT_NUMBER            ordre de passage (Google Route Optimization) : numéro du projet Google Cloud
 //   GCP_SERVICE_ACCOUNT_EMAIL     adresse du compte de service. Pas de fichier de clé : Vercel prouve l'identité de Bonii (OIDC).
-// Le géocodage (service public de l'IGN) n'a pas besoin de clé.
+// Le géocodage (service public de l'IGN) et le prix des carburants (ministère de l'Économie) n'ont pas besoin de clé.
 
 const MODELE_LECTURE = "claude-haiku-5-5";
 const VERSION_API_CLAUDE = "2026-10-21";
@@ -120,5 +122,34 @@ export async function ordreDePassage(requete: unknown): Promise<{ reponse: unkno
   } catch (e) {
     console.error("Ordre de passage :", e instanceof Error ? e.message : e);
     return { erreur: "Le service de calcul ne répond pas, ou son branchement à Google est incomplet." };
+  }
+}
+
+const PRIX_CARBURANTS = "https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/prix-des-carburants-en-france-flux-instantane-v2/records";
+
+/** Prix du gazole dans un rectangle (données publiques, sans clé). Gardés une heure : le service n'est appelé qu'une fois
+ *  par heure et par zone. Lève une erreur si le service ne répond pas : une panne n'est jamais gardée en cache. */
+async function stationsDuCadre(sud: number, ouest: number, nord: number, est: number) {
+  "use cache";
+  cacheLife("hours");
+  const where = `in_bbox(geom, ${sud}, ${ouest}, ${nord}, ${est}) and gazole_prix is not null`;
+  // shortcut: les 100 moins chères du rectangle ; une tournée très étendue peut en manquer près de ses arrêts.
+  const url = PRIX_CARBURANTS + "?" + new URLSearchParams({
+    where, order_by: "gazole_prix", limit: "100",
+    select: "id, adresse, ville, gazole_prix, gazole_maj, horaires_automate_24_24, geom",
+  });
+  const reponse = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  if (!reponse.ok) throw new Error("Prix des carburants : " + reponse.status);
+  return lireStations(await reponse.json());
+}
+
+/** Stations autour d'un rectangle, ou null si le service public est indisponible. */
+export async function prixGazole(rectangle: [number, number, number, number] | null): Promise<Station[] | null> {
+  if (!rectangle) return [];
+  try {
+    return await stationsDuCadre(...rectangle);
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    return null;
   }
 }
