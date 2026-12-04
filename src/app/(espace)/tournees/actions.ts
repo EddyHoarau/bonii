@@ -92,6 +92,15 @@ export async function affecterChauffeur(form: FormData) {
   refresh();
 }
 
+export async function affecterVehicule(form: FormData) {
+  const id = String(form.get("id") ?? ""), vehicule = String(form.get("vehicule") ?? "");
+  if (!FORMAT_ID.test(id) || (vehicule && !FORMAT_ID.test(vehicule))) return;
+  const { supabase } = await entrepriseDuDirigeant();
+  // RLS : seule une tournée de l'entreprise du dirigeant change ; la base refuse un véhicule d'une autre entreprise.
+  await supabase.from("tournees").update({ vehicule_id: vehicule || null }).eq("id", id);
+  refresh();
+}
+
 /** Lit les adresses sur des photos déjà réduites par le navigateur. Rien n'est enregistré : le dirigeant vérifie d'abord. */
 export async function lirePhotos(form: FormData): Promise<{ adresses: string[] } | { erreur: string }> {
   const { entrepriseId } = await entrepriseDuDirigeant();

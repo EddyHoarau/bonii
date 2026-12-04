@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { membreConnecte } from "@/lib/supabase/serveur";
-import { dateFr } from "@/lib/echeances";
+import { dateFr, jourParis } from "@/lib/echeances";
 import { heureParis } from "@/lib/tournees";
 import { FormulaireMessage } from "./FormulaireMessage";
 import { EntetePage } from "@/components/EntetePage";
@@ -17,7 +17,6 @@ export default function PageMessages({ searchParams }: PageProps<"/messages">) {
 }
 
 type Message = { id: string; auteur_id: string; texte: string; cree_le: string };
-const jourParis = (instant: string) => new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date(instant));
 
 async function Contenu({ searchParams }: { searchParams: PageProps<"/messages">["searchParams"] }) {
   const { avec } = await searchParams;

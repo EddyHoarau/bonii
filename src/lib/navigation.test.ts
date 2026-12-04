@@ -5,7 +5,7 @@ const hrefs = (g: ReturnType<typeof menuPour>) => g.flatMap((x) => x.rubriques.m
 
 describe("menu", () => {
   it("le chauffeur ne voit que sa tournée, ses notes et ses messages", () => {
-    expect(hrefs(menuPour("chauffeur", false))).toEqual(["/", "/frais", "/messages"]);
+    expect(hrefs(menuPour("chauffeur", false))).toEqual(["/", "/frais", "/messages", "/signalements"]);
   });
   it("le dirigeant voit tout sauf l'administration, réservée à l'administrateur", () => {
     expect(hrefs(menuPour("dirigeant", false))).not.toContain("/admin");
@@ -18,9 +18,10 @@ describe("menu", () => {
     }
   });
   it("reporte les compteurs", () => {
-    const r = menuPour("dirigeant", false, { relances: 2, echeances: 1, notes: 3 }).flatMap((g) => g.rubriques);
+    const r = menuPour("dirigeant", false, { relances: 2, echeances: 1, notes: 3, signalements: 4 }).flatMap((g) => g.rubriques);
     expect(r.find((x) => x.href === "/carnet")?.compteur).toBe(2);
     expect(r.find((x) => x.href === "/frais")?.compteur).toBe(3);
+    expect(r.find((x) => x.href === "/signalements")?.compteur).toBe(4);
   });
 });
 

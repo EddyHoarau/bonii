@@ -8,6 +8,8 @@ export const estDate = (v: unknown): v is string => typeof v === "string" && FOR
 
 /** Date du jour à Paris : le serveur, lui, est à l'heure UTC. */
 export const aujourdhuiParis = () => new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date());
+/** Jour à Paris (AAAA-MM-JJ) d'un instant enregistré par la base. */
+export const jourParis = (instant: string) => new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris" }).format(new Date(instant));
 
 /** Nombre de jours entre aujourd'hui et la date (négatif si elle est passée). */
 export const joursAvant = (date: string, aujourdhui: string) => Math.round((Date.parse(date) - Date.parse(aujourdhui)) / 86_400_000);

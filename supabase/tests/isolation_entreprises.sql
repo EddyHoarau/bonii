@@ -15,6 +15,7 @@ declare
   da uuid; db uuid; sa uuid;  -- donneurs d'ordre de A et de B, simulation de A
   xa uuid; xb uuid;  -- arrêts des tournées de A et de B
   va uuid; vb uuid;  -- véhicules de A et de B
+  sg uuid;           -- signalement du chauffeur C
 begin
   insert into auth.users (id, email, aud, role) values
     (a, 'test-a@bonii.invalid', 'authenticated', 'authenticated'),
@@ -248,6 +249,13 @@ begin
     raise exception 'ÉCHEC : une tournée de B a été confiée à un chauffeur de A';
   exception when foreign_key_violation then null;
   end;
+  -- 0016 : la tournée de A part avec un véhicule de A, jamais avec un véhicule de B.
+  update public.tournees set vehicule_id = va where id = ta;
+  begin
+    update public.tournees set vehicule_id = vb where id = ta;
+    raise exception 'ÉCHEC : une tournée de A part avec un véhicule de B';
+  exception when foreign_key_violation then null;
+  end;
 
   -- Chauffeur C : sa tournée et ses arrêts en lecture seule, ses notes de frais, son fil de messages.
   perform set_config('request.jwt.claims', json_build_object('sub', c, 'role', 'authenticated')::text, true);
@@ -308,7 +316,73 @@ begin
     raise exception 'ÉCHEC : un message a pu être modifié';
   exception when insufficient_privilege then null;
   end;
+
+  -- 0016 : C voit le nom des véhicules de A, signale en son nom, avec ses propres photos, sans toucher au statut.
+  select count(*) into n from public.vehicules_equipe(); if n <> 1 then raise exception 'ÉCHEC : C voit % véhicules dans la liste de l''équipe (attendu 1)', n; end if;
+  insert into storage.objects (bucket_id, name) values ('documents', ea || '/signalements/' || c || '/p1.jpg');
+  select count(*) into n from storage.objects where bucket_id = 'documents'; if n <> 1 then raise exception 'ÉCHEC : C voit % fichiers (attendu 1, sa photo)', n; end if;
+  begin
+    insert into storage.objects (bucket_id, name) values ('documents', ea || '/signalements/' || d || '/p1.jpg');
+    raise exception 'ÉCHEC : C a déposé une photo dans le dossier de D';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('documents', ea || '/vehicules/' || va || '/faux.pdf');
+    raise exception 'ÉCHEC : C a déposé un document de véhicule';
+  exception when insufficient_privilege then null;
+  end;
+  insert into public.signalements (entreprise_id, vehicule_id, type, urgence, km, photos, envoi)
+    values (ea, va, 'panne', 'vite', 121000, array[ea || '/signalements/' || c || '/p1.jpg'], '00000000-0000-4000-8000-000000000016') returning id into sg;
+  insert into public.signalements (entreprise_id, vehicule_id, type, carrosserie, vitrage, interieur, equipements) values (ea, va, 'controle', true, true, true, true);
+  begin
+    insert into public.signalements (entreprise_id, vehicule_id, type, urgence, envoi) values (ea, va, 'panne', 'vite', '00000000-0000-4000-8000-000000000016');
+    raise exception 'ÉCHEC : un signalement renvoyé a été enregistré deux fois';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.signalements (entreprise_id, vehicule_id, type, urgence) values (ea, vb, 'panne', 'vite');
+    raise exception 'ÉCHEC : C a signalé un véhicule de B';
+  exception when foreign_key_violation then null;
+  end;
+  begin
+    insert into public.signalements (entreprise_id, vehicule_id, type, urgence) values (eb, vb, 'panne', 'vite');
+    raise exception 'ÉCHEC : C a signalé chez B';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.signalements (entreprise_id, vehicule_id, auteur_id, type, urgence) values (ea, va, d, 'panne', 'vite');
+    raise exception 'ÉCHEC : C a signalé au nom de D';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.signalements (entreprise_id, vehicule_id, type, urgence, statut) values (ea, va, 'panne', 'vite', 'regle');
+    raise exception 'ÉCHEC : C a déposé un signalement déjà réglé';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.signalements (entreprise_id, vehicule_id, type, urgence, photos) values (ea, va, 'panne', 'vite', array[ea || '/vehicules/' || va || '/licence.pdf']);
+    raise exception 'ÉCHEC : C a joint un fichier hors de son dossier de photos';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.signalements (entreprise_id, vehicule_id, type, carrosserie) values (ea, va, 'controle', true);
+    raise exception 'ÉCHEC : un contrôle incomplet est accepté';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.signalements (entreprise_id, vehicule_id, type) values (ea, va, 'panne');
+    raise exception 'ÉCHEC : une panne sans urgence est acceptée';
+  exception when check_violation then null;
+  end;
+  update public.signalements set statut = 'regle' where id = sg; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'ÉCHEC : C a réglé son propre signalement'; end if;
+  select count(*) into n from public.vehicules; if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit les coûts des véhicules'; end if;
+  select count(*) into n from public.carnet_bord; if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit le carnet de bord'; end if;
   execute 'reset role';
+  -- Le kilométrage du signalement devient un relevé du carnet, et le compteur suit.
+  if (select km from public.vehicules where id = va) is distinct from 121000 then raise exception 'ÉCHEC : le compteur ne suit pas le kilométrage du chauffeur'; end if;
+  select count(*) into n from public.carnet_bord where vehicule_id = va and type = 'releve' and saisi_par = c;
+  if n <> 1 then raise exception 'ÉCHEC : le relevé du chauffeur n''est pas au carnet (% lignes)', n; end if;
 
   -- Chauffeur D : ne voit ni la tournée, ni la note, ni le fil de C.
   perform set_config('request.jwt.claims', json_build_object('sub', d, 'role', 'authenticated')::text, true);
@@ -319,6 +393,8 @@ begin
   select count(*) into n from public.messages;    if n <> 0 then raise exception 'ÉCHEC : D lit le fil de C'; end if;
   delete from public.notes_frais where id = nc; get diagnostics n = row_count;
   if n <> 0 then raise exception 'ÉCHEC : D a retiré la note de C'; end if;
+  select count(*) into n from public.signalements; if n <> 0 then raise exception 'ÉCHEC : D voit les signalements de C'; end if;
+  select count(*) into n from storage.objects where bucket_id = 'documents'; if n <> 0 then raise exception 'ÉCHEC : D voit les photos de C'; end if;
   execute 'reset role';
 
   -- Dirigeant A : voit la note et le fil, répond, valide ; ne peut pas retoucher un montant.
@@ -335,6 +411,22 @@ begin
   end;
   update public.notes_frais set statut = 'validee' where id = nc; get diagnostics n = row_count;
   if n <> 1 then raise exception 'ÉCHEC : le dirigeant ne peut pas valider une note'; end if;
+  -- 0016 : A voit les deux signalements, dont un seul à traiter ; il suit le statut, ne retouche rien d'autre.
+  select count(*) into n from public.signalements; if n <> 2 then raise exception 'ÉCHEC : A voit % signalements (attendu 2)', n; end if;
+  select count(*) into n from public.signalements where a_traiter; if n <> 1 then raise exception 'ÉCHEC : % signalements à traiter (attendu 1)', n; end if;
+  update public.signalements set statut = 'en_cours' where id = sg; get diagnostics n = row_count;
+  if n <> 1 then raise exception 'ÉCHEC : le dirigeant ne peut pas suivre un signalement'; end if;
+  begin
+    update public.signalements set note = 'Modifié' where id = sg;
+    raise exception 'ÉCHEC : le dirigeant a retouché un signalement';
+  exception when insufficient_privilege then null;
+  end;
+  insert into public.carnet_bord (entreprise_id, vehicule_id, type, cout, signalement_id) values (ea, va, 'reparation', 350, sg);
+  begin
+    insert into public.carnet_bord (entreprise_id, vehicule_id, type, cout, signalement_id) values (ea, va, 'reparation', 350, sg);
+    raise exception 'ÉCHEC : un signalement est entré deux fois au carnet';
+  exception when unique_violation then null;
+  end;
   execute 'reset role';
 
   -- Dirigeant B : rien de tout cela.
@@ -349,6 +441,16 @@ begin
   end;
   -- 0015 : B ne voit ni le carnet de bord ni les documents de A.
   select count(*) into n from public.carnet_bord; if n <> 0 then raise exception 'ÉCHEC : B voit le carnet de bord de A'; end if;
+  -- 0016 : B ne voit ni les signalements de A ni leurs photos, et ne peut pas s'y rattacher.
+  select count(*) into n from public.signalements; if n <> 0 then raise exception 'ÉCHEC : B voit les signalements de A'; end if;
+  select count(*) into n from public.vehicules_equipe(); if n <> 1 then raise exception 'ÉCHEC : B voit % véhicules dans la liste de l''équipe (attendu 1, le sien)', n; end if;
+  update public.signalements set statut = 'regle' where id = sg; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'ÉCHEC : B a réglé un signalement de A'; end if;
+  begin
+    insert into public.carnet_bord (entreprise_id, vehicule_id, type, signalement_id) values (eb, vb, 'reparation', sg);
+    raise exception 'ÉCHEC : B a rattaché son carnet à un signalement de A';
+  exception when foreign_key_violation then null;
+  end;
   select count(*) into n from storage.objects where bucket_id = 'documents'; if n <> 0 then raise exception 'ÉCHEC : B voit les documents de A'; end if;
   -- 0014 : B ne voit ni ne retire les numéros d'envoi de A ; le même numéro reste libre pour lui.
   select count(*) into n from public.envois; if n <> 0 then raise exception 'ÉCHEC : B voit les numéros d''envoi de A'; end if;
@@ -410,6 +512,8 @@ begin
   select count(*) into n from public.tournees where id = ta and chauffeur_id is null and entreprise_id = ea;
   if n <> 1 then raise exception 'ÉCHEC : la tournée n''a pas survécu au départ de son chauffeur'; end if;
   select count(*) into n from public.notes_frais where user_id = c; if n <> 0 then raise exception 'ÉCHEC : les notes du chauffeur parti sont restées'; end if;
+  select count(*) into n from public.signalements where entreprise_id = ea and auteur_id is null;
+  if n <> 2 then raise exception 'ÉCHEC : les signalements du chauffeur parti n''ont pas survécu (% restants)', n; end if;
 
   -- 3. Visiteur non connecté : aucun accès.
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
@@ -457,6 +561,16 @@ begin
   begin
     select count(*) into n from public.envois;
     raise exception 'ÉCHEC : un visiteur non connecté lit les numéros d''envoi';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    select count(*) into n from public.signalements;
+    raise exception 'ÉCHEC : un visiteur non connecté lit les signalements';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    select count(*) into n from public.vehicules_equipe();
+    raise exception 'ÉCHEC : un visiteur non connecté lit la liste des véhicules';
   exception when insufficient_privilege then null;
   end;
   execute 'reset role';

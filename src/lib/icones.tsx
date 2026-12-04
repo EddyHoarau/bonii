@@ -1,6 +1,6 @@
 // Seul fichier qui importe les icônes : Phosphor, trait fin (poids « light »).
 // Pour ajouter une icône, l'importer ici et l'exporter sous un nom français.
-import { AddressBook, ArrowCounterClockwise, Calculator, ChatCircleText, Coins, DotsThreeOutline, Files, Receipt, ShieldCheck, Truck, UsersThree, X, Camera, Check, Columns, CopySimple, DownloadSimple, Envelope, FloppyDisk, Key, NavigationArrow, PaperPlaneRight, Path, Plus, SignOut, Trash, ArrowUp, ArrowDown, Minus, Clock } from "@phosphor-icons/react/ssr"; // variante sans contexte React : marche côté serveur et navigateur
+import { AddressBook, ArrowCounterClockwise, Calculator, ChatCircleText, Coins, DotsThreeOutline, Files, Receipt, ShieldCheck, Truck, UsersThree, X, Camera, Check, Columns, CopySimple, DownloadSimple, Envelope, FloppyDisk, Key, NavigationArrow, PaperPlaneRight, Path, Plus, SignOut, Trash, ArrowUp, ArrowDown, Minus, Clock, Warning } from "@phosphor-icons/react/ssr"; // variante sans contexte React : marche côté serveur et navigateur
 import type { IconProps } from "@phosphor-icons/react";
 import type { Icone } from "./navigation";
 
@@ -31,6 +31,6 @@ export function IconeHorloge(p: IconProps) { return <Clock {...fin} {...p} />; }
 // Icônes du menu, par rubrique (voir src/lib/navigation.ts).
 const MENU: Record<Icone, typeof Calculator> = {
   simulateur: Calculator, simulations: Files, couts: Coins, carnet: AddressBook, tournees: Path, vehicules: Truck,
-  equipe: UsersThree, frais: Receipt, messages: ChatCircleText, admin: ShieldCheck,
+  equipe: UsersThree, frais: Receipt, messages: ChatCircleText, signalements: Warning, admin: ShieldCheck,
 };
 export function IconeMenu({ nom, ...p }: IconProps & { nom: Icone }) { const I = MENU[nom]; return <I {...fin} size={20} {...p} />; }

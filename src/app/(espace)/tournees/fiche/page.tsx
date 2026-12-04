@@ -12,6 +12,7 @@ import { changerAvant, changerColis, corrigerArret, deplacerArret, supprimerArre
 import { AjoutAdresses } from "./AjoutAdresses";
 import { BoutonOptimiser } from "./BoutonOptimiser";
 import { ChoixChauffeur } from "./ChoixChauffeur";
+import { ChoixVehicule } from "./ChoixVehicule";
 import { BoutonsLivraison } from "@/components/BoutonsLivraison";
 import { ActualisationAuto } from "@/components/ActualisationAuto";
 import { EntetePage } from "@/components/EntetePage";
@@ -31,7 +32,7 @@ export default function PageFicheTournee({ searchParams }: PageProps<"/tournees/
 
 type Tournee = {
   nom: string; jour: string; depart: string; heure_depart: string; minutes_par_colis: number; optimisee_le: string | null;
-  km: number | null; duree_minutes: number | null; fin: string | null; chauffeur_id: string | null; arrivee_mode: ModeArrivee; arrivee: string | null;
+  km: number | null; duree_minutes: number | null; fin: string | null; chauffeur_id: string | null; vehicule_id: string | null; arrivee_mode: ModeArrivee; arrivee: string | null;
 };
 type Arret = { id: string; adresse: string; reconnue: string | null; lat: number | null; lon: number | null; fiable: boolean; arrivee: string | null; colis: number; avant: string | null; livre_le: string | null; absent_le: string | null };
 
@@ -50,14 +51,15 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/tournees/fich
   // RLS : une tournée d'une autre entreprise ne revient pas, comme si elle n'existait pas.
   const valide = typeof id === "string" && /^[0-9a-f-]{36}$/i.test(id);
   const { data: tournee } = valide
-    ? await supabase.from("tournees").select("nom, jour, depart, heure_depart, minutes_par_colis, optimisee_le, km, duree_minutes, fin, chauffeur_id, arrivee_mode, arrivee").eq("id", id).maybeSingle<Tournee>()
+    ? await supabase.from("tournees").select("nom, jour, depart, heure_depart, minutes_par_colis, optimisee_le, km, duree_minutes, fin, chauffeur_id, vehicule_id, arrivee_mode, arrivee").eq("id", id).maybeSingle<Tournee>()
     : { data: null };
   if (!valide || !tournee) {
     return <section className="panel pad"><h2>Tournée introuvable</h2><p className="note">Elle a peut-être été effacée, comme toutes les tournées de plus de 7 jours. <Link className="lien" href="/tournees">Retour à mes tournées</Link></p></section>;
   }
-  const [{ data }, { data: equipe }] = await Promise.all([
+  const [{ data }, { data: equipe }, { data: parc }] = await Promise.all([
     supabase.from("arrets").select("id, adresse, reconnue, lat, lon, fiable, arrivee, colis, avant, livre_le, absent_le").eq("tournee_id", id).order("ordre").order("cree_le").returns<Arret[]>(),
     supabase.from("membres").select("user_id, nom").eq("role", "chauffeur").order("nom").returns<{ user_id: string; nom: string | null }[]>(),
+    supabase.from("vehicules").select("id, nom").order("nom").returns<{ id: string; nom: string }[]>(),
   ]);
   const arrets = data ?? [], chauffeurs = equipe ?? [];
   const aVerifier = arrets.filter((a) => a.lat === null || !a.fiable).length;
@@ -77,6 +79,7 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/tournees/fich
       <section className="panel pad">
         <h2>Chauffeur et arrêts</h2>
         {chauffeurs.length > 0 && <ChoixChauffeur tourneeId={id} chauffeurId={tournee.chauffeur_id} chauffeurs={chauffeurs} />}
+        {(parc ?? []).length > 0 && <ChoixVehicule tourneeId={id} vehiculeId={tournee.vehicule_id} vehicules={parc ?? []} />}
         {arrets.length === 0 ? (
           <p className="note vide">Aucune adresse pour l&apos;instant. Ajoutez-les ci-dessous.</p>
         ) : (

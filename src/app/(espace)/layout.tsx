@@ -34,12 +34,13 @@ async function Navigation() {
   let compteurs: Compteurs | undefined;
   if (role === "dirigeant") {
     const aujourdhui = aujourdhuiParis();
-    const [{ count: relances }, { count: notes }, { data: vehicules }] = await Promise.all([
+    const [{ count: relances }, { count: notes }, { count: signalements }, { data: vehicules }] = await Promise.all([
       supabase.from("relances").select("id", { count: "exact", head: true }).is("faite_le", null).lte("prevue_le", aujourdhui),
       supabase.from("notes_frais").select("id", { count: "exact", head: true }).eq("statut", "a_valider"),
+      supabase.from("signalements").select("id", { count: "exact", head: true }).eq("statut", "nouveau").eq("a_traiter", true),
       supabase.from("vehicules").select(["km", "vidange_km", ...ECHEANCES.map((e) => e[0])].join(", ")).returns<Parameters<typeof echeancesProches>[0]>(),
     ]);
-    compteurs = { relances: relances ?? 0, notes: notes ?? 0, echeances: echeancesProches(vehicules ?? [], aujourdhui) };
+    compteurs = { relances: relances ?? 0, notes: notes ?? 0, signalements: signalements ?? 0, echeances: echeancesProches(vehicules ?? [], aujourdhui) };
   }
   return <Menu groupes={menuPour(role, estAdmin(claims.email as string), compteurs)} entreprise={entreprise} />;
 }

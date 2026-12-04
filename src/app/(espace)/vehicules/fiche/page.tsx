@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { BoutonSupprimer } from "@/components/BoutonSupprimer";
 import { entrepriseDuDirigeant } from "@/lib/supabase/serveur";
-import { aujourdhuiParis, dateFr, urgence } from "@/lib/echeances";
+import { aujourdhuiParis, dateFr, jourParis, urgence } from "@/lib/echeances";
 import { eur2, nf0 } from "@/lib/format";
 import { cheminDocument, dossierDocuments, nomDeFichier } from "@/lib/documents";
 import { ALERTE_VIDANGE_KM, CLES_COUTS_VEHICULE, COLONNES_VEHICULE, kmAvantVidange, libelleCarnet, type CleCout, type EntreeCarnet, type VehiculeLu } from "@/lib/vehicules";
@@ -12,6 +12,8 @@ import { retirerDocument, retirerDuCarnet, supprimerVehicule } from "../actions"
 import { FormulaireCarnet } from "./FormulaireCarnet";
 import { FormulaireDocument } from "./FormulaireDocument";
 import { EntetePage } from "@/components/EntetePage";
+import { resumeControle } from "@/lib/signalements";
+import { COLONNES_SIGNALEMENT, ListeSignalements, liensPhotos, type LigneSignalement } from "../../signalements/ListeSignalements";
 
 export const metadata = { title: "Véhicule · Bonii" };
 
@@ -34,6 +36,7 @@ function derniere(entrees: (EntreeCarnet & { id: string })[], type: string, libe
 async function Fiche({ searchParams }: { searchParams: PageProps<"/vehicules/fiche">["searchParams"] }) {
   const { id } = await searchParams;
   const { supabase, entrepriseId } = await entrepriseDuDirigeant();
+  const { data: claims } = await supabase.auth.getClaims();
   if (!entrepriseId) redirect("/");
 
   // RLS : un véhicule d'une autre entreprise ne revient pas, comme s'il n'existait pas.
@@ -44,12 +47,18 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/vehicules/fic
   if (!valide || !vehicule) {
     return <section className="panel pad"><h2>Véhicule introuvable</h2><p className="note"><Link className="lien" href="/vehicules">Retour à mes véhicules</Link></p></section>;
   }
-  const [{ data: profil }, { data: carnet }, { data: fichiers }] = await Promise.all([
+  const [{ data: profil }, { data: carnet }, { data: fichiers }, { data: signales }, { data: membres }] = await Promise.all([
     supabase.from("profils_couts").select(CLES_COUTS_VEHICULE.join(", ")).maybeSingle<Record<CleCout, number>>(),
     supabase.from("carnet_bord").select("id, le, type, km, cout, note").eq("vehicule_id", id)
       .order("le", { ascending: false }).order("cree_le", { ascending: false }).limit(200).returns<(EntreeCarnet & { id: string })[]>(),
     supabase.storage.from("documents").list(dossierDocuments(entrepriseId, id), { limit: 100, sortBy: { column: "created_at", order: "desc" } }),
+    supabase.from("signalements").select(COLONNES_SIGNALEMENT).eq("vehicule_id", id).order("cree_le", { ascending: false }).limit(30).returns<LigneSignalement[]>(),
+    supabase.from("membres").select("user_id, nom").returns<{ user_id: string; nom: string | null }[]>(),
   ]);
+  const signalements = signales ?? [];
+  const liensSignalements = await liensPhotos(supabase, signalements);
+  // État général : le dernier contrôle visuel d'un chauffeur.
+  const controle = signalements.find((s) => s.type === "controle");
   const entrees = carnet ?? [];
   const documents = (fichiers ?? []).filter((f) => f.id);
   // Liens valables une heure : le stockage reste privé, aucun lien permanent ne circule.
@@ -100,6 +109,17 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/vehicules/fic
       </section>
 
       <section className="panel pad">
+        <h2>Signalements et état général</h2>
+        <p className="sub">{controle ? "Dernier contrôle visuel le " + dateFr(jourParis(controle.cree_le)) + ". " + resumeControle(controle) + "." : "Aucun contrôle visuel pour l'instant."}</p>
+        {signalements.length === 0 ? (
+          <p className="note vide">Aucun signalement sur ce véhicule.</p>
+        ) : (
+          <ListeSignalements lignes={signalements} vehicules={new Map([[id, vehicule.nom]])} liens={liensSignalements} dirigeant userId={String(claims?.claims?.sub ?? "")}
+            noms={new Map((membres ?? []).map((m) => [m.user_id, m.nom ?? "Chauffeur"]))} />
+        )}
+      </section>
+
+      <section className="panel pad">
         <h2>Documents</h2>
         {documents.length === 0 ? (
           <p className="note vide">Aucun document pour l&apos;instant.</p>
@@ -122,7 +142,7 @@ async function Fiche({ searchParams }: { searchParams: PageProps<"/vehicules/fic
       </section>
 
       <div className="actions">
-        <BoutonSupprimer action={supprimerVehicule} id={id} libelle="Supprimer ce véhicule" question={"Supprimer « " + vehicule.nom + " », son carnet de bord et ses documents ? Les simulations déjà enregistrées ne changent pas."} />
+        <BoutonSupprimer action={supprimerVehicule} id={id} libelle="Supprimer ce véhicule" question={"Supprimer « " + vehicule.nom + " », son carnet de bord, ses signalements et ses documents ? Les simulations déjà enregistrées ne changent pas."} />
       </div>
     </>
   );

@@ -29,7 +29,7 @@ export type VehiculeLu = Vehicule & { km: number | null };
 export const COLONNES_VEHICULE = ["nom", "immatriculation", "vidange_km", "km", ...CLES_COUTS_VEHICULE, ...ECHEANCES.map((e) => e[0])].join(", ");
 
 /** Kilomètres entiers, espaces acceptées (« 120 000 »). Vide : null. */
-function lireKm(brut: string): number | null | undefined {
+export function lireKm(brut: string): number | null | undefined {
   const t = brut.replace(/\s/g, "");
   if (t === "") return null;
   const n = Number(t);

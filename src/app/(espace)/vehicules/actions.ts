@@ -41,14 +41,19 @@ export async function enregistrerVehicule(_: EtatVehicule, form: FormData): Prom
     : { ok: true, message: `« ${lu.fiche.nom} » est ajouté.`, saisie: {} };
 }
 
-/** Supprime le véhicule, son carnet de bord (la base s'en charge) et ses documents. */
+/** Supprime le véhicule, son carnet de bord et ses signalements (la base s'en charge), ses documents et leurs photos. */
 export async function supprimerVehicule(form: FormData) {
   const id = String(form.get("id") ?? "");
   if (!FORMAT_ID.test(id)) return;
   const { supabase, entrepriseId } = await entrepriseDuDirigeant();
   if (!entrepriseId) return;
-  const { data: fichiers } = await supabase.storage.from("documents").list(dossierDocuments(entrepriseId, id), { limit: 1000 });
-  if (fichiers?.length) await supabase.storage.from("documents").remove(fichiers.map((f) => cheminDocument(entrepriseId, id, f.name)));
+  const [{ data: fichiers }, { data: signalements }] = await Promise.all([
+    supabase.storage.from("documents").list(dossierDocuments(entrepriseId, id), { limit: 1000 }),
+    supabase.from("signalements").select("photos").eq("vehicule_id", id).returns<{ photos: string[] }[]>(),
+  ]);
+  // Les signalements partent avec le véhicule (la base s'en charge) : leurs photos aussi.
+  const chemins = [...(fichiers ?? []).map((f) => cheminDocument(entrepriseId, id, f.name)), ...(signalements ?? []).flatMap((s) => s.photos)];
+  if (chemins.length) await supabase.storage.from("documents").remove(chemins);
   await supabase.from("vehicules").delete().eq("id", id);
   redirect("/vehicules");
 }

@@ -90,6 +90,24 @@ Suivi du véhicule (lot véhicules, étape A, migration `0015_suivi_vehicules.sq
   vérifie la demande et rend une adresse de dépôt signée, valable pour ce seul chemin, où le navigateur
   l'envoie tout droit. Supprimer le véhicule efface ses documents.
 
+Signalements des chauffeurs (lot véhicules, étape B, migration `0016_signalements.sql`, page `/signalements`) :
+- Le chauffeur **signale** un problème (panne mécanique, dommage, carrosserie, vitrage) avec son urgence
+  (peut attendre, à voir vite, véhicule immobilisé), ou rend un **contrôle visuel** (carrosserie, vitrage,
+  intérieur, équipements : OK ou problème) avec le compteur. 4 photos au plus, réduites sur le téléphone
+  (1 Mo chacune au plus, l'envoi reste sous la limite de Vercel), rangées sous
+  `<entreprise>/signalements/<auteur>/`. Le commentaire se dicte avec le micro du clavier : aucun
+  enregistrement de voix n'est gardé.
+- Le véhicule est déjà choisi d'après la tournée du jour : le dirigeant choisit le **véhicule de la
+  tournée** sur sa fiche, comme le chauffeur. Le chauffeur ne lit pas la table des véhicules (coûts) :
+  la fonction `vehicules_equipe()` ne lui rend que le nom et l'immatriculation.
+- Le kilométrage du chauffeur devient un relevé du carnet de bord (déclencheur de la base).
+- Le dirigeant voit la liste, les plus urgents en haut, et le nombre de nouveaux dans le menu. Il passe un
+  signalement « en cours », répond (la réponse arrive dans le fil de messages du chauffeur) et le règle ;
+  le réglage peut créer une ligne du carnet, une seule fois par signalement. La fiche du véhicule montre
+  l'historique et l'état général donné par le dernier contrôle visuel.
+- Un chauffeur ne voit que ses signalements et ses photos. S'il quitte l'entreprise, ses signalements
+  restent dans l'historique du véhicule. Supprimer le véhicule efface ses signalements et leurs photos.
+
 Reste à faire : le prix du carburant autour d'un trajet à partir des données publiques,
 et l'envoi des rappels par e-mail (aucun service d'envoi
 n'est branché ; les rappels ne s'affichent que dans l'application).
