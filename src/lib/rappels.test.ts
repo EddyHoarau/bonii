@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lienDesabonnement, lireDesabonnement, rappelDuMatin, relancesDuMatin } from "./rappels";
+import { apresSilence, emailMessage, lienDesabonnement, lireDesabonnement, rappelDuMatin, relancesDuMatin } from "./rappels";
 
 const noms = new Map([["d1", "Transports Martin"], ["d2", "Garage <Dupont> & fils"]]);
 const r = (donneur_ordre_id: string, prevue_le: string, objet = "Rappeler") => ({ donneur_ordre_id, prevue_le, objet });
@@ -44,7 +44,7 @@ describe("lien de désabonnement", () => {
   const e = "11111111-1111-1111-1111-111111111111", u = "22222222-2222-2222-2222-222222222222", autre = "33333333-3333-3333-3333-333333333333";
   const params = (lien: string) => new URL(lien).searchParams;
   it("se relit avec la bonne clé", () => {
-    expect(lireDesabonnement(params(lienDesabonnement("https://x.test", e, u, "cle")), "cle")).toEqual({ entreprise: e, user: u });
+    expect(lireDesabonnement(params(lienDesabonnement("https://x.test", e, u, "cle")), "cle")).toEqual({ entreprise: e, user: u, sorte: "rappels" });
   });
   it("refuse une autre clé, une personne changée ou une signature absente", () => {
     const p = params(lienDesabonnement("https://x.test", e, u, "cle"));
@@ -54,5 +54,49 @@ describe("lien de désabonnement", () => {
     expect(lireDesabonnement(change, "cle")).toBeNull();
     const sans = new URLSearchParams(p); sans.delete("s");
     expect(lireDesabonnement(sans, "cle")).toBeNull();
+  });
+});
+
+describe("lien de désabonnement des messages", () => {
+  const e = "11111111-1111-1111-1111-111111111111", u = "22222222-2222-2222-2222-222222222222";
+  const params = (lien: string) => new URL(lien).searchParams;
+  it("porte sa sorte et se relit", () => {
+    expect(lireDesabonnement(params(lienDesabonnement("https://x.test", e, u, "cle", "messages")), "cle")).toEqual({ entreprise: e, user: u, sorte: "messages" });
+    expect(lireDesabonnement(params(lienDesabonnement("https://x.test", e, u, "cle")), "cle")?.sorte).toBe("rappels");
+  });
+  it("un lien du rappel ne désabonne pas des messages, ni l'inverse", () => {
+    const rappel = params(lienDesabonnement("https://x.test", e, u, "cle")); rappel.set("t", "messages");
+    expect(lireDesabonnement(rappel, "cle")).toBeNull();
+    const message = params(lienDesabonnement("https://x.test", e, u, "cle", "messages")); message.delete("t");
+    expect(lireDesabonnement(message, "cle")).toBeNull();
+    const inconnue = params(lienDesabonnement("https://x.test", e, u, "cle", "messages")); inconnue.set("t", "tout");
+    expect(lireDesabonnement(inconnue, "cle")).toBeNull();
+  });
+});
+
+describe("apresSilence", () => {
+  const maintenant = Date.parse("2026-12-04T10:00:00Z");
+  it("prévient au premier message, ou après 30 minutes sans échange", () => {
+    expect(apresSilence(null, maintenant)).toBe(true);
+    expect(apresSilence("2026-12-04T09:30:00Z", maintenant)).toBe(true);
+    expect(apresSilence("2026-12-03T18:00:00Z", maintenant)).toBe(true);
+  });
+  it("se tait pendant un échange rapide", () => {
+    expect(apresSilence("2026-12-04T09:31:00Z", maintenant)).toBe(false);
+    expect(apresSilence("2026-12-04T09:59:50Z", maintenant)).toBe(false);
+  });
+});
+
+describe("emailMessage", () => {
+  const m = emailMessage({ chauffeur: "Paul\nBcc", entreprise: "Test", texte: "Client absent <rue>\nJe repasse demain", lien: "https://bonii.test/messages?avec=x", desabonnement: "https://bonii.test/desabonnement?t=messages" });
+  it("garde le sujet sur une ligne et dit qu'on répond dans Bonii", () => {
+    expect(m.sujet).toBe("Bonii : message de Paul Bcc");
+    expect(m.texte).toContain("Client absent <rue>\nJe repasse demain");
+    expect(m.texte).toContain("une réponse à cet e-mail n'arrive pas");
+    expect(m.texte).toContain("Ne plus recevoir ces e-mails : https://bonii.test/desabonnement?t=messages");
+  });
+  it("échappe le texte du message", () => {
+    expect(m.html).toContain("Client absent &#60;rue&#62;");
+    expect(m.html).not.toContain("<rue>");
   });
 });

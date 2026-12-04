@@ -1,4 +1,4 @@
-// Rappel du matin par e-mail (migration 0018) : ce qui se calcule et se relit sans réseau.
+// E-mails de Bonii (migrations 0018 et 0019), rappel du matin et alertes de messages : ce qui se calcule et se relit sans réseau.
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { dateFr, delai, joursAvant } from "./echeances";
 
@@ -54,19 +54,59 @@ ${vehicules.length ? titre("Véhicules") + liste(vehicules.map(echapper)) + `<p>
   return { sujet, texte, html };
 }
 
-// Lien « Se désabonner » : signé, pour que personne ne désabonne quelqu'un d'autre en changeant l'adresse.
-const signature = (entreprise: string, user: string, cle: string) =>
-  createHmac("sha256", cle).update("desabonnement-email:" + entreprise + ":" + user).digest("base64url");
+/** Adresse du site pour les liens des e-mails : celle de production sur Vercel (un lien doit survivre au
+ *  déploiement suivant), sinon celle de la requête (essais en local). */
+export const adresseSite = (repli: string) =>
+  process.env.VERCEL_PROJECT_PRODUCTION_URL ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL : repli;
 
-export const lienDesabonnement = (site: string, entreprise: string, user: string, cle: string) =>
-  site + "/desabonnement?e=" + entreprise + "&u=" + user + "&s=" + signature(entreprise, user, cle);
+/** Ce dont on se désabonne : le rappel du matin, ou les alertes de messages des chauffeurs. */
+export type Sorte = "rappels" | "messages";
+export const estSorte = (v: unknown): v is Sorte => v === "rappels" || v === "messages";
+
+// Lien « Se désabonner » : signé, pour que personne ne désabonne quelqu'un d'autre en changeant l'adresse.
+// Les liens du rappel du matin gardent leur forme d'origine : ceux déjà envoyés restent valables.
+const signature = (entreprise: string, user: string, cle: string, sorte: Sorte) =>
+  createHmac("sha256", cle).update("desabonnement-email:" + (sorte === "rappels" ? "" : sorte + ":") + entreprise + ":" + user).digest("base64url");
+
+export const lienDesabonnement = (site: string, entreprise: string, user: string, cle: string, sorte: Sorte = "rappels") =>
+  site + "/desabonnement?e=" + entreprise + "&u=" + user + (sorte === "rappels" ? "" : "&t=" + sorte) + "&s=" + signature(entreprise, user, cle, sorte);
 
 const FORMAT_ID = /^[0-9a-f-]{36}$/i;
 
 /** Paramètres d'un lien de désabonnement, s'il est authentique ; null sinon. */
-export function lireDesabonnement(p: URLSearchParams, cle: string): { entreprise: string; user: string } | null {
-  const entreprise = p.get("e") ?? "", user = p.get("u") ?? "", s = Buffer.from(p.get("s") ?? "");
-  if (!cle || !FORMAT_ID.test(entreprise) || !FORMAT_ID.test(user)) return null;
-  const attendu = Buffer.from(signature(entreprise, user, cle));
-  return s.length === attendu.length && timingSafeEqual(s, attendu) ? { entreprise, user } : null;
+export function lireDesabonnement(p: URLSearchParams, cle: string): { entreprise: string; user: string; sorte: Sorte } | null {
+  const entreprise = p.get("e") ?? "", user = p.get("u") ?? "", sorte = p.get("t") ?? "rappels", s = Buffer.from(p.get("s") ?? "");
+  if (!cle || !FORMAT_ID.test(entreprise) || !FORMAT_ID.test(user) || !estSorte(sorte)) return null;
+  const attendu = Buffer.from(signature(entreprise, user, cle, sorte));
+  return s.length === attendu.length && timingSafeEqual(s, attendu) ? { entreprise, user, sorte } : null;
+}
+
+/** Silence après lequel un message de chauffeur vaut un e-mail : un échange rapide n'en envoie qu'un. */
+export const SILENCE_MINUTES = 30;
+
+/** Vrai si le message précédent de la conversation (ou son absence) laisse passer un e-mail. */
+export const apresSilence = (precedent: string | null, maintenant: number) =>
+  precedent === null || maintenant - Date.parse(precedent) >= SILENCE_MINUTES * 60_000;
+
+/** E-mail « un chauffeur vous a écrit ». On ne répond pas par e-mail : la conversation reste dans Bonii. */
+export function emailMessage({ chauffeur, entreprise, texte, lien, desabonnement }: {
+  chauffeur: string; entreprise: string; texte: string; lien: string; desabonnement: string;
+}): Rappel {
+  const sujet = "Bonii : message de " + chauffeur.replace(/[\r\n]+/g, " ");
+  const pied = "Vous recevez cet e-mail en tant que dirigeant de " + entreprise + " sur Bonii, au premier message après "
+    + SILENCE_MINUTES + " minutes sans échange.";
+  const texteMail = [
+    chauffeur + " vous a écrit :", "", texte, "",
+    "Ouvrir la conversation : " + lien,
+    "Pour répondre, passez par Bonii : une réponse à cet e-mail n'arrive pas.", "",
+    "--", pied, "Ne plus recevoir ces e-mails : " + desabonnement,
+  ].join("\n");
+  const html = `<!doctype html><html lang="fr"><body style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1d1638;max-width:600px;margin:0 auto;padding:16px">
+<p>${echapper(chauffeur)} vous a écrit :</p>
+<blockquote style="margin:12px 0;padding:10px 14px;border-left:3px solid #4b3fb5;background:#f4f2fb;white-space:pre-wrap">${echapper(texte)}</blockquote>
+<p style="margin:20px 0"><a href="${echapper(lien)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#4b3fb5;color:#fff;text-decoration:none;font-weight:bold">Ouvrir la conversation</a></p>
+<p>Pour répondre, passez par Bonii : une réponse à cet e-mail n'arrive pas.</p>
+<p style="font-size:12px;color:#6b6585;border-top:1px solid #e4e1ef;padding-top:12px;margin-top:24px">${echapper(pied)}<br><a href="${echapper(desabonnement)}" style="color:#4b3fb5">Ne plus recevoir ces e-mails</a></p>
+</body></html>`;
+  return { sujet, texte: texteMail, html };
 }

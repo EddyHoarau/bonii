@@ -155,6 +155,13 @@ Rappel du matin par e-mail (migration `0018_rappels_email.sql`) :
   il est membre ; elle part avec lui s'il quitte l'entreprise.
 - Clés : `RESEND_API_KEY` (secrète) et `EMAIL_EXPEDITEUR` (« Bonii <rappels@domaine> », domaine vérifié
   chez Resend), dans `.env.local` et dans Vercel. Sans elles, la tâche du matin le signale (`erreurEmails`).
+- **Alerte de message** (migration `0019_alertes_messages_email.sql`) : quand un chauffeur écrit, le
+  dirigeant reçoit un e-mail (texte du message, bouton vers la conversation), seulement au premier
+  message après 30 minutes sans échange dans cette conversation. On ne répond pas par e-mail : la
+  conversation reste dans Bonii. Envoi après la réponse (`after`, `src/lib/alerte-message.ts`) : une
+  panne d'e-mail ne touche jamais le message. Pas d'e-mail aux chauffeurs.
+- `desabonnements_email.sorte` (« rappels » ou « messages ») : on coupe l'un sans l'autre, par le lien de
+  chaque e-mail ou dans « Mes coûts ». Les liens du rappel gardent leur forme d'origine.
 - Essai : `/cron/echeances?entreprise=<id>` (avec la clé) n'envoie qu'à cette entreprise. Les comptes en
   `.invalid` sont sautés.
 
@@ -215,5 +222,5 @@ en tête. Distance, durée et fin ne comptent plus que ce qui reste.
 
 ## À faire ensuite
 
-- Alertes de messages par e-mail (le rappel du matin et l'invitation des chauffeurs sont faits).
+- E-mails : tester un vrai envoi quand Resend sera branché (rappel, invitation, alerte de message).
 - Premier essai réel de la lecture des photos et du calcul de l'ordre de passage (lot 2).

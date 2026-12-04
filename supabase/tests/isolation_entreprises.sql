@@ -562,6 +562,12 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   insert into public.desabonnements_email (entreprise_id, user_id) values (ea, a);
+  insert into public.desabonnements_email (entreprise_id, user_id, sorte) values (ea, a, 'messages');
+  begin
+    insert into public.desabonnements_email (entreprise_id, user_id, sorte) values (ea, a, 'tout');
+    raise exception 'ÉCHEC : une sorte de désabonnement inconnue est acceptée';
+  exception when check_violation then null;
+  end;
   begin
     insert into public.desabonnements_email (entreprise_id, user_id) values (ea, c);
     raise exception 'ÉCHEC : A désabonne son chauffeur';
@@ -572,7 +578,7 @@ begin
     raise exception 'ÉCHEC : A se désabonne dans l''entreprise B';
   exception when foreign_key_violation then null;
   end;
-  select count(*) into n from public.desabonnements_email; if n <> 1 then raise exception 'ÉCHEC : A voit % désabonnements (attendu 1)', n; end if;
+  select count(*) into n from public.desabonnements_email; if n <> 2 then raise exception 'ÉCHEC : A voit % désabonnements (attendu 2)', n; end if;
   begin
     update public.desabonnements_email set cree_le = now() where user_id = a;
     raise exception 'ÉCHEC : un désabonnement se modifie';
@@ -596,7 +602,7 @@ begin
   execute 'reset role';
   perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  delete from public.desabonnements_email; get diagnostics n = row_count; if n <> 1 then raise exception 'ÉCHEC : A ne peut pas se réabonner'; end if;
+  delete from public.desabonnements_email; get diagnostics n = row_count; if n <> 2 then raise exception 'ÉCHEC : A ne peut pas se réabonner'; end if;
   execute 'reset role';
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   execute 'set local role anon';

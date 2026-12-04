@@ -1,6 +1,10 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
+import { after } from "next/server";
+import { alerterDirigeantsParEmail } from "@/lib/alerte-message";
+import { adresseSite } from "@/lib/rappels";
 import { membreConnecte } from "@/lib/supabase/serveur";
 import { dejaEnvoye, lireEnvoi, lireMessage } from "@/lib/equipe";
 import { prevenir, prevenirDirigeants } from "@/lib/push";
@@ -26,8 +30,12 @@ export async function envoyerMessage(_: EtatMessage, form: FormData): Promise<Et
   if (error && !dejaEnvoye(envoi, error)) return echec("Envoi impossible : " + error.message);
   // Un envoi rejoué (déjà enregistré) ne prévient pas une seconde fois.
   if (!error) {
-    if (role !== "dirigeant") prevenirDirigeants(entrepriseId, userId, (nom) => ({ titre: "Message de " + nom, texte, lien: "/messages?avec=" + userId }));
-    else if (fil !== userId) prevenir(entrepriseId, fil, { titre: "Message de votre dirigeant", texte, lien: "/messages" });
+    if (role !== "dirigeant") {
+      prevenirDirigeants(entrepriseId, userId, (nom) => ({ titre: "Message de " + nom, texte, lien: "/messages?avec=" + userId }));
+      const site = adresseSite((await headers()).get("origin") ?? "");
+      after(() => alerterDirigeantsParEmail({ entrepriseId, chauffeurId: userId, texte, site })
+        .catch((err) => console.error("Alerte de message par e-mail :", err instanceof Error ? err.message : err)));
+    } else if (fil !== userId) prevenir(entrepriseId, fil, { titre: "Message de votre dirigeant", texte, lien: "/messages" });
   }
   refresh();
   return { ok: true, message: "", saisie: "" };

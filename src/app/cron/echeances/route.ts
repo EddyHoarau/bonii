@@ -2,7 +2,7 @@ import { aujourdhuiParis } from "@/lib/echeances";
 import { envoyerEmails, type Email } from "@/lib/email";
 import { alertesEcheances } from "@/lib/notifications";
 import { envoyerAlerte } from "@/lib/push";
-import { lienDesabonnement, rappelDuMatin, relancesDuMatin } from "@/lib/rappels";
+import { adresseSite, lienDesabonnement, rappelDuMatin, relancesDuMatin } from "@/lib/rappels";
 import { clientAdmin } from "@/lib/supabase/admin";
 import { ECHEANCES } from "@/lib/vehicules";
 
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     admin.from("vehicules").select(["entreprise_id", "nom", "km", "vidange_km", ...ECHEANCES.map((x) => x[0])].join(", ")).match(une).returns<Ligne[]>(),
     admin.from("membres").select("entreprise_id, user_id").eq("role", "dirigeant").match(une).returns<Membre[]>(),
     admin.from("relances").select("entreprise_id, donneur_ordre_id, prevue_le, objet").is("faite_le", null).lte("prevue_le", aujourdhui).match(une).returns<Relance[]>(),
-    admin.from("desabonnements_email").select("entreprise_id, user_id").returns<Membre[]>(),
+    admin.from("desabonnements_email").select("entreprise_id, user_id").eq("sorte", "rappels").returns<Membre[]>(),
     admin.from("entreprises").select("id, nom").returns<{ id: string; nom: string }[]>(),
   ]);
   if (v.error || d.error) return new Response("Lecture impossible", { status: 500 });
@@ -71,8 +71,7 @@ async function rappelsParEmail(p: {
   const relances = Map.groupBy(p.relances, (x) => x.entreprise_id);
   const desabonnes = new Set(p.sans.map((x) => x.entreprise_id + ":" + x.user_id));
   const nomEntreprise = new Map(p.entreprises.map((x) => [x.id, x.nom]));
-  // L'adresse du site : celle de production sur Vercel (le lien doit survivre au déploiement), sinon celle de l'appel.
-  const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL : p.url.origin;
+  const site = adresseSite(p.url.origin);
 
   const aPrevenir: { entrepriseId: string; userId: string; lignesRelances: ReturnType<typeof relancesDuMatin>; lignesVehicules: string[] }[] = [];
   for (const [entrepriseId, membres] of p.dirigeants) {

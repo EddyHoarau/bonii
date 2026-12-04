@@ -159,7 +159,8 @@ a.lien { color: var(--accent); font-weight: 600; text-underline-offset: 3px; }
 .prix-du-jour { margin: 0 0 18px; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); font-size: 14px; }
 .prix-du-jour p { margin: 0 0 6px; }
 .prix-du-jour .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.rappel-email { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; }
+.emails-dirigeant { margin-top: 22px; padding-top: 4px; border-top: 1px solid var(--line); }
+.rappel-email { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; font-size: 14px; }
 .rappel-email p { margin: 0; flex: 1 1 280px; }
 
 /* Simulations enregistrées */

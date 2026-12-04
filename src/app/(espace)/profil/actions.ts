@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { clientSupabase, entrepriseDuDirigeant } from "@/lib/supabase/serveur";
 import { CLES_PROFIL } from "@/lib/profil";
+import { estSorte } from "@/lib/rappels";
 
 // « saisie » renvoie ce qui a été tapé : React vide le formulaire après l'envoi et le réaffiche avec.
 export type EtatProfil = { ok: boolean; message: string; saisie: Record<string, string> } | null;
@@ -34,14 +35,17 @@ export async function enregistrerProfil(_: EtatProfil, form: FormData): Promise<
   return { ok: true, message: "Coûts enregistrés. Les prochains calculs partent de ces valeurs.", saisie };
 }
 
-/** Rappel du matin par e-mail : « non » l'arrête, « oui » le rétablit. RLS : chacun ne touche que sa ligne. */
-export async function changerRappelEmail(form: FormData) {
+/** E-mails du dirigeant (rappel du matin, messages des chauffeurs) : « non » les arrête, « oui » les rétablit.
+ *  RLS : chacun ne touche que ses lignes. */
+export async function changerEmails(form: FormData) {
+  const sorte = form.get("sorte");
+  if (!estSorte(sorte)) return;
   const { supabase, entrepriseId } = await entrepriseDuDirigeant();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub;
   if (!entrepriseId || !userId) return;
   const table = supabase.from("desabonnements_email");
-  if (form.get("rappel") === "non") await table.upsert({ entreprise_id: entrepriseId, user_id: userId }, { onConflict: "entreprise_id,user_id", ignoreDuplicates: true });
-  else await table.delete().eq("entreprise_id", entrepriseId).eq("user_id", userId);
+  if (form.get("recevoir") === "non") await table.upsert({ entreprise_id: entrepriseId, user_id: userId, sorte }, { onConflict: "entreprise_id,user_id,sorte", ignoreDuplicates: true });
+  else await table.delete().eq("entreprise_id", entrepriseId).eq("user_id", userId).eq("sorte", sorte);
   refresh();
 }
