@@ -86,7 +86,9 @@ Suivi du véhicule (lot véhicules, étape A, migration `0015_suivi_vehicules.sq
 - **Documents** (licence, carte grise, assurance) : PDF ou image de 5 Mo au plus, dans le stockage privé
   `documents` de Supabase, sous `<entreprise>/vehicules/<véhicule>/`. Les règles RLS lisent l'entreprise
   dans le chemin ; on ne les ouvre que par un lien signé valable une heure. Une photo lourde est réduite
-  sur l'appareil avant l'envoi. Supprimer le véhicule efface ses documents.
+  sur l'appareil avant l'envoi. Le fichier ne passe pas par Vercel (qui refuse plus de 4,5 Mo) : le serveur
+  vérifie la demande et rend une adresse de dépôt signée, valable pour ce seul chemin, où le navigateur
+  l'envoie tout droit. Supprimer le véhicule efface ses documents.
 
 Reste à faire : le prix du carburant autour d'un trajet à partir des données publiques,
 et l'envoi des rappels par e-mail (aucun service d'envoi

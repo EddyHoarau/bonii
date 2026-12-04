@@ -16,10 +16,12 @@ export function nomSur(nom: string) {
   return propre.slice(-80) || "document";
 }
 
-/** Fichier reçu d'un formulaire : tout est relu (taille, type), le nom est nettoyé. */
-export function lireDocument(v: unknown): { fichier: File; nom: string } | { erreur: string } {
-  if (!(v instanceof File) || v.size === 0) return { erreur: "Choisissez un fichier." };
-  if (v.size > TAILLE_MAX_DOCUMENT) return { erreur: "Le fichier dépasse 5 Mo. Envoyez une photo ou un PDF plus léger." };
-  if (!TYPES_DOCUMENT.includes(v.type)) return { erreur: "Seuls les PDF et les images (JPEG, PNG, WebP) sont acceptés." };
-  return { fichier: v, nom: nomSur(v.name) };
+/** Fichier annoncé par le navigateur (nom, taille, type) : tout est relu, le nom est nettoyé.
+ *  Le stockage revérifie la taille et le type au dépôt (limites du bucket « documents »). */
+export function lireDocument(v: unknown): { nom: string } | { erreur: string } {
+  const f = (v ?? {}) as { name?: unknown; size?: unknown; type?: unknown };
+  if (typeof f.name !== "string" || typeof f.size !== "number" || typeof f.type !== "string" || f.size <= 0) return { erreur: "Choisissez un fichier." };
+  if (f.size > TAILLE_MAX_DOCUMENT) return { erreur: "Le fichier dépasse 5 Mo. Envoyez une photo ou un PDF plus léger." };
+  if (!TYPES_DOCUMENT.includes(f.type)) return { erreur: "Seuls les PDF et les images (JPEG, PNG, WebP) sont acceptés." };
+  return { nom: nomSur(f.name) };
 }

@@ -83,26 +83,23 @@ export async function retirerDuCarnet(form: FormData) {
   refresh();
 }
 
-/** Dépose un document (PDF ou image, 5 Mo au plus) dans le dossier du véhicule. */
-export async function deposerDocument(_: EtatVehicule, form: FormData): Promise<EtatVehicule> {
-  const echec = (message: string) => ({ ok: false, message, saisie: {} });
-  const vehiculeId = String(form.get("vehicule") ?? "");
-  if (!FORMAT_ID.test(vehiculeId)) return echec("Véhicule introuvable. Rechargez la page.");
-  const lu = lireDocument(form.get("fichier"));
-  if ("erreur" in lu) return echec(lu.erreur);
+/** Prépare le dépôt d'un document (PDF ou image, 5 Mo au plus) : renvoie une adresse signée où le navigateur
+ *  envoie le fichier tout droit au stockage, car Vercel refuse les envois de plus de 4,5 Mo. */
+export async function preparerDepot(vehiculeId: string, fichier: unknown, envoi: unknown): Promise<{ erreur: string } | { url: string; nom: string }> {
+  if (typeof vehiculeId !== "string" || !FORMAT_ID.test(vehiculeId)) return { erreur: "Véhicule introuvable. Rechargez la page." };
+  const lu = lireDocument(fichier);
+  if ("erreur" in lu) return lu;
 
   const { supabase, entrepriseId } = await entrepriseDuDirigeant();
-  if (!entrepriseId) return echec(REFUS);
+  if (!entrepriseId) return { erreur: REFUS };
   // RLS : le véhicule d'une autre entreprise ne revient pas.
   const { data: vehicule } = await supabase.from("vehicules").select("id").eq("id", vehiculeId).maybeSingle();
-  if (!vehicule) return echec("Véhicule introuvable. Rechargez la page.");
-  // Le numéro d'envoi fait partie du nom : un dépôt renvoyé par Next au retour du réseau retombe sur le même fichier.
-  const envoi = lireEnvoi(form.get("envoi")) ?? randomUUID();
-  const { error } = await supabase.storage.from("documents")
-    .upload(cheminDocument(entrepriseId, vehiculeId, envoi + "_" + lu.nom), lu.fichier, { contentType: lu.fichier.type });
-  if (error && !/already exists/i.test(error.message)) return echec("Dépôt impossible : " + error.message);
-  refresh();
-  return { ok: true, message: "« " + nomDeFichier(envoi + "_" + lu.nom) + " » est déposé.", saisie: {} };
+  if (!vehicule) return { erreur: "Véhicule introuvable. Rechargez la page." };
+  // RLS du stockage vérifiée ici : seul le dirigeant de l'entreprise du chemin obtient l'adresse (valable 2 heures).
+  const nom = (lireEnvoi(envoi) ?? randomUUID()) + "_" + lu.nom;
+  const { data, error } = await supabase.storage.from("documents").createSignedUploadUrl(cheminDocument(entrepriseId, vehiculeId, nom));
+  if (error || !data) return { erreur: "Dépôt impossible" + (error ? " : " + error.message : ".") };
+  return { url: data.signedUrl, nom: nomDeFichier(nom) };
 }
 
 export async function retirerDocument(form: FormData) {

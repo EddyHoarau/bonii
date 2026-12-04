@@ -88,7 +88,7 @@ describe("documents", () => {
     expect(nomDeFichier("0f8fad5b-d9cb-469f-a165-70867728950e_Licence.pdf")).toBe("Licence.pdf");
   });
   it("refuse un fichier vide, trop lourd ou d'un autre type", () => {
-    expect(lireDocument(new File(["%PDF"], "a.pdf", { type: "application/pdf" }))).toHaveProperty("fichier");
+    expect(lireDocument(new File(["%PDF"], "a.pdf", { type: "application/pdf" }))).toHaveProperty("nom", "a.pdf");
     expect(lireDocument(new File([], "a.pdf", { type: "application/pdf" }))).toHaveProperty("erreur");
     expect(lireDocument(new File([new Uint8Array(5 * 1024 * 1024 + 1)], "a.pdf", { type: "application/pdf" }))).toHaveProperty("erreur");
     expect(lireDocument(new File(["x"], "a.exe", { type: "application/x-msdownload" }))).toHaveProperty("erreur");

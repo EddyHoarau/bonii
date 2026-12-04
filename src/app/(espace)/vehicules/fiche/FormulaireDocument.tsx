@@ -1,35 +1,39 @@
 "use client";
 
-import { startTransition, useActionState, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 import { IconeAjouter } from "@/lib/icones";
 import { reduire } from "@/lib/images";
 import { TAILLE_MAX_DOCUMENT, TYPES_DOCUMENT } from "@/lib/documents";
-import { deposerDocument } from "../actions";
+import { preparerDepot } from "../actions";
 
-/** Dépose un PDF ou une photo. Une photo lourde est réduite sur l'appareil avant l'envoi (texte encore lisible). */
+/** Dépose un PDF ou une photo. Une photo lourde est réduite sur l'appareil avant l'envoi (texte encore lisible).
+ *  Le fichier part tout droit au stockage, à l'adresse signée préparée par le serveur. */
 export function FormulaireDocument({ vehiculeId }: { vehiculeId: string }) {
-  const [etat, action, enCours] = useActionState(deposerDocument, null);
-  const [prepare, preparer] = useTransition();
-  const [erreur, setErreur] = useState<string | null>(null);
-  const envoyer = (form: FormData) => preparer(async () => {
-    setErreur(null);
-    const f = form.get("fichier");
+  const router = useRouter();
+  const [enCours, demarrer] = useTransition();
+  const [message, setMessage] = useState<{ ok: boolean; texte: string } | null>(null);
+  const envoyer = (form: FormData) => demarrer(async () => {
+    setMessage(null);
+    let f = form.get("fichier");
     if (f instanceof File && f.type.startsWith("image/") && f.size > 1_500_000) {
       try {
         const b = await reduire(f, 2400);
-        form.set("fichier", new File([b], f.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" }));
+        f = new File([b], f.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg" });
       } catch { /* photo illisible ici : on envoie l'originale, le serveur dira si elle est trop lourde */ }
     }
-    const g = form.get("fichier");
-    if (g instanceof File && g.size > TAILLE_MAX_DOCUMENT) { setErreur("Le fichier dépasse 5 Mo. Envoyez une photo ou un PDF plus léger."); return; }
-    // Un numéro par envoi : si Next renvoie le dépôt au retour du réseau, il retombe sur le même fichier.
-    form.set("envoi", crypto.randomUUID());
-    startTransition(() => action(form));
+    if (!(f instanceof File) || f.size === 0) return setMessage({ ok: false, texte: "Choisissez un fichier." });
+    if (f.size > TAILLE_MAX_DOCUMENT) return setMessage({ ok: false, texte: "Le fichier dépasse 5 Mo. Envoyez une photo ou un PDF plus léger." });
+    // Un numéro par envoi, dans le nom du fichier : un envoi rejoué ne crée pas de doublon.
+    const p = await preparerDepot(vehiculeId, { name: f.name, size: f.size, type: f.type }, crypto.randomUUID());
+    if ("erreur" in p) return setMessage({ ok: false, texte: p.erreur });
+    const r = await fetch(p.url, { method: "PUT", headers: { "content-type": f.type, "x-upsert": "false" }, body: f }).catch(() => null);
+    if (!r?.ok) return setMessage({ ok: false, texte: r ? "Dépôt refusé par le stockage (" + r.status + "). Réessayez." : "Dépôt impossible : vérifiez la connexion et réessayez." });
+    setMessage({ ok: true, texte: "« " + p.nom + " » est déposé." });
+    router.refresh();
   });
-  const message = erreur ? { ok: false, texte: erreur } : etat && { ok: etat.ok, texte: etat.message };
   return (
     <form action={envoyer} className="stack-form">
-      <input type="hidden" name="vehicule" value={vehiculeId} />
       <div className="fields">
         <div className="field large">
           <label htmlFor="doc-fichier">Licence, carte grise, attestation d&apos;assurance…</label>
@@ -38,7 +42,7 @@ export function FormulaireDocument({ vehiculeId }: { vehiculeId: string }) {
         </div>
       </div>
       <div className="actions">
-        <button type="submit" className="principal" disabled={enCours || prepare}><IconeAjouter />{enCours || prepare ? "Envoi…" : "Déposer ce document"}</button>
+        <button type="submit" className="principal" disabled={enCours}><IconeAjouter />{enCours ? "Envoi…" : "Déposer ce document"}</button>
         {message && <p className={message.ok ? "note" : "alerte"} role="status">{message.texte}</p>}
       </div>
     </form>
