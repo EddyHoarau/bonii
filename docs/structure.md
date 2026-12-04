@@ -58,8 +58,10 @@ noms et les téléphones), les photos sont réduites par le navigateur, envoyée
 et jamais enregistrées. Les tournées sont effacées 7 jours après leur date : chaque nuit si
 l'extension pg_cron est disponible, et à chaque nouvelle tournée pour l'entreprise concernée.
 
-À vérifier au premier essai réel : la version d'API et le format de sortie de la lecture, les
-noms de champs de la réponse Google, le seuil de fiabilité des adresses (0,7).
+Ordre de passage Google essayé en ligne le 4 décembre 2026 (3 arrêts à Nancy) : jeton Vercel
+vers Google, champs de la réponse et heures de passage corrects, aucune erreur. Reste à vérifier
+au premier essai réel de la lecture : la version d'API et le format de sortie, le seuil de
+fiabilité des adresses (0,7).
 
 ## Lot 3 (construit) : prospects et donneurs d'ordre
 
@@ -223,4 +225,4 @@ en tête. Distance, durée et fin ne comptent plus que ce qui reste.
 ## À faire ensuite
 
 - E-mails : tester un vrai envoi quand Resend sera branché (rappel, invitation, alerte de message).
-- Premier essai réel de la lecture des photos et du calcul de l'ordre de passage (lot 2).
+- Premier essai réel de la lecture des photos (lot 2), quand ANTHROPIC_API_KEY sera dans Vercel.
