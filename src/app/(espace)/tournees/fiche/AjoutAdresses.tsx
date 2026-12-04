@@ -3,18 +3,8 @@
 import { useRef, useState, useTransition } from "react";
 import { IconeAjouter, IconePhoto } from "@/lib/icones";
 import { MAX_PHOTOS } from "@/lib/tournees";
+import { reduire } from "@/lib/images";
 import { ajouterAdresses, lirePhotos } from "../actions";
-
-/** Réduit la photo dans le navigateur (grand côté de 1 568 points au plus, JPEG) : envoi léger et lecture moins chère. */
-async function reduire(fichier: File): Promise<Blob> {
-  const image = await createImageBitmap(fichier);
-  const k = Math.min(1, 1568 / Math.max(image.width, image.height));
-  const toile = document.createElement("canvas");
-  toile.width = Math.round(image.width * k);
-  toile.height = Math.round(image.height * k);
-  toile.getContext("2d")!.drawImage(image, 0, 0, toile.width, toile.height);
-  return new Promise((ok, ko) => toile.toBlob((b) => (b ? ok(b) : ko(new Error("réduction impossible"))), "image/jpeg", 0.85));
-}
 
 /** Les photos sont lues par l'IA, le résultat arrive dans la zone de texte : le dirigeant vérifie et corrige avant d'ajouter. */
 export function AjoutAdresses({ tourneeId }: { tourneeId: string }) {

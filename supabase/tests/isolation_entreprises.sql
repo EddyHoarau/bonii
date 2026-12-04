@@ -14,6 +14,7 @@ declare
   ta uuid; tb uuid;  -- tournées de A et de B
   da uuid; db uuid; sa uuid;  -- donneurs d'ordre de A et de B, simulation de A
   xa uuid; xb uuid;  -- arrêts des tournées de A et de B
+  va uuid; vb uuid;  -- véhicules de A et de B
 begin
   insert into auth.users (id, email, aud, role) values
     (a, 'test-a@bonii.invalid', 'authenticated', 'authenticated'),
@@ -34,7 +35,8 @@ begin
   insert into public.relances (entreprise_id, donneur_ordre_id, prevue_le, objet) values
     (ea, da, current_date, 'Relance A'), (eb, db, current_date, 'Relance B');
   -- Lot 4 : un véhicule par entreprise.
-  insert into public.vehicules (entreprise_id, nom) values (ea, 'Véhicule A'), (eb, 'Véhicule B');
+  insert into public.vehicules (entreprise_id, nom) values (ea, 'Véhicule A') returning id into va;
+  insert into public.vehicules (entreprise_id, nom) values (eb, 'Véhicule B') returning id into vb;
   -- Lot 2 : une tournée et un arrêt par entreprise, plus une vieille tournée chez A pour la purge.
   insert into public.tournees (entreprise_id, nom, depart, depart_lat, depart_lon) values (ea, 'Tournée A', 'Dépôt A', 48.69, 6.18) returning id into ta;
   insert into public.tournees (entreprise_id, nom, depart, depart_lat, depart_lon) values (eb, 'Tournée B', 'Dépôt B', 49.12, 6.17) returning id into tb;
@@ -137,6 +139,40 @@ begin
   end;
   update public.vehicules set conso = 9 where entreprise_id = ea; get diagnostics n = row_count;
   if n <> 1 then raise exception 'ÉCHEC : A ne peut pas modifier son propre véhicule'; end if;
+  -- 0015 : carnet de bord, compteur et documents. A ne touche que les véhicules de son entreprise.
+  insert into public.carnet_bord (entreprise_id, vehicule_id, type, km) values (ea, va, 'releve', 120000);
+  insert into public.carnet_bord (entreprise_id, vehicule_id, type, km, cout) values (ea, va, 'vidange', 118000, 180);
+  if (select km from public.vehicules where id = va) is distinct from 120000 then raise exception 'ÉCHEC : le compteur ne suit pas le plus grand relevé'; end if;
+  delete from public.carnet_bord where vehicule_id = va and type = 'releve';
+  if (select km from public.vehicules where id = va) is distinct from 118000 then raise exception 'ÉCHEC : le compteur ne baisse pas quand un relevé est retiré'; end if;
+  begin
+    insert into public.carnet_bord (entreprise_id, vehicule_id, type) values (ea, va, 'releve');
+    raise exception 'ÉCHEC : un relevé sans kilométrage est accepté';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.carnet_bord (entreprise_id, vehicule_id, type, km) values (eb, vb, 'releve', 1);
+    raise exception 'ÉCHEC : A a écrit dans le carnet de bord de B';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.carnet_bord (entreprise_id, vehicule_id, type, km) values (ea, vb, 'releve', 1);
+    raise exception 'ÉCHEC : A a rattaché une ligne de carnet à un véhicule de B';
+  exception when foreign_key_violation then null;
+  end;
+  insert into storage.objects (bucket_id, name) values ('documents', ea || '/vehicules/' || va || '/licence.pdf');
+  select count(*) into n from storage.objects where bucket_id = 'documents' and name like ea || '/%';
+  if n <> 1 then raise exception 'ÉCHEC : A ne retrouve pas son document'; end if;
+  begin
+    insert into storage.objects (bucket_id, name) values ('documents', eb || '/vehicules/' || vb || '/intrus.pdf');
+    raise exception 'ÉCHEC : A a déposé un document chez B';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into storage.objects (bucket_id, name) values ('documents', 'sans-entreprise/intrus.pdf');
+    raise exception 'ÉCHEC : un document hors dossier d''entreprise est accepté';
+  exception when insufficient_privilege then null;
+  end;
 
   -- Lot 2 : A ne voit et ne touche que ses tournées et ses arrêts.
   select count(*) into n from public.tournees; if n <> 1 then raise exception 'ÉCHEC : A voit % tournées', n; end if;
@@ -198,6 +234,8 @@ begin
   select count(*) into n from public.donneurs_ordre; if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit le carnet'; end if;
   select count(*) into n from public.relances;       if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit les relances'; end if;
   select count(*) into n from public.vehicules;      if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit les véhicules'; end if;
+  select count(*) into n from public.carnet_bord;    if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit le carnet de bord'; end if;
+  select count(*) into n from storage.objects where bucket_id = 'documents'; if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit les documents des véhicules'; end if;
   select count(*) into n from public.tournees;       if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit les tournées'; end if;
   select count(*) into n from public.arrets;         if n <> 0 then raise exception 'ÉCHEC : le chauffeur voit les arrêts'; end if;
   execute 'reset role';
@@ -309,6 +347,9 @@ begin
     raise exception 'ÉCHEC : B a écrit dans un fil de A';
   exception when insufficient_privilege then null;
   end;
+  -- 0015 : B ne voit ni le carnet de bord ni les documents de A.
+  select count(*) into n from public.carnet_bord; if n <> 0 then raise exception 'ÉCHEC : B voit le carnet de bord de A'; end if;
+  select count(*) into n from storage.objects where bucket_id = 'documents'; if n <> 0 then raise exception 'ÉCHEC : B voit les documents de A'; end if;
   -- 0014 : B ne voit ni ne retire les numéros d'envoi de A ; le même numéro reste libre pour lui.
   select count(*) into n from public.envois; if n <> 0 then raise exception 'ÉCHEC : B voit les numéros d''envoi de A'; end if;
   delete from public.envois where user_id = a; get diagnostics n = row_count;
@@ -406,6 +447,11 @@ begin
   begin
     select count(*) into n from public.entreprises;
     raise exception 'ÉCHEC : un visiteur non connecté lit les entreprises';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    select count(*) into n from public.carnet_bord;
+    raise exception 'ÉCHEC : un visiteur non connecté lit le carnet de bord';
   exception when insufficient_privilege then null;
   end;
   begin

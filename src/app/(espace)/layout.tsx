@@ -37,7 +37,7 @@ async function Navigation() {
     const [{ count: relances }, { count: notes }, { data: vehicules }] = await Promise.all([
       supabase.from("relances").select("id", { count: "exact", head: true }).is("faite_le", null).lte("prevue_le", aujourdhui),
       supabase.from("notes_frais").select("id", { count: "exact", head: true }).eq("statut", "a_valider"),
-      supabase.from("vehicules").select(ECHEANCES.map((e) => e[0]).join(", ")).returns<Record<string, string | null>[]>(),
+      supabase.from("vehicules").select(["km", "vidange_km", ...ECHEANCES.map((e) => e[0])].join(", ")).returns<Parameters<typeof echeancesProches>[0]>(),
     ]);
     compteurs = { relances: relances ?? 0, notes: notes ?? 0, echeances: echeancesProches(vehicules ?? [], aujourdhui) };
   }

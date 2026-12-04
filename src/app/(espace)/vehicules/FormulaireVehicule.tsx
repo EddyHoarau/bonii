@@ -21,6 +21,10 @@ export function FormulaireVehicule({ id, vehicule, profil }: { id?: string; vehi
           <label htmlFor="ve-immat">Immatriculation</label>
           <div className="box"><input id="ve-immat" name="immatriculation" maxLength={20} defaultValue={valeur("immatriculation")} /></div>
         </div>
+        <div className="field">
+          <label htmlFor="ve-vidange">Prochaine vidange, au compteur</label>
+          <div className="box"><input id="ve-vidange" name="vidange_km" type="number" inputMode="numeric" min={0} step={1} placeholder="130000" defaultValue={valeur("vidange_km")} /><span>km</span></div>
+        </div>
         {ECHEANCES.map(([cle, libelle]) => (
           <div className="field" key={cle}>
             <label htmlFor={"ve-" + cle}>{libelle}, prochaine échéance</label>

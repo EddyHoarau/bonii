@@ -77,6 +77,17 @@ au rouge une fois dépassées ; leur nombre s'affiche à côté de « Mes véhic
 véhicule peut porter ses propres coûts (consommation, loyer, assurance, entretien) : dans
 le simulateur, le choisir pose ces coûts par-dessus « Mes coûts ». Migration : `0005_vehicules.sql`.
 
+Suivi du véhicule (lot véhicules, étape A, migration `0015_suivi_vehicules.sql`) :
+- **Carnet de bord** : relevés du compteur et interventions (vidange, pneus, réparation, carrosserie,
+  contrôle technique, antipollution), avec date, kilométrage, coût et commentaire. Le compteur du
+  véhicule est le plus grand kilométrage du carnet, tenu à jour par la base.
+- **Prochaine vidange** en kilomètres : orange 1 000 km avant, rouge une fois dépassée, comptée dans
+  les rappels du menu. Échéance **antipollution** à côté du contrôle technique.
+- **Documents** (licence, carte grise, assurance) : PDF ou image de 5 Mo au plus, dans le stockage privé
+  `documents` de Supabase, sous `<entreprise>/vehicules/<véhicule>/`. Les règles RLS lisent l'entreprise
+  dans le chemin ; on ne les ouvre que par un lien signé valable une heure. Une photo lourde est réduite
+  sur l'appareil avant l'envoi. Supprimer le véhicule efface ses documents.
+
 Reste à faire : le prix du carburant autour d'un trajet à partir des données publiques,
 et l'envoi des rappels par e-mail (aucun service d'envoi
 n'est branché ; les rappels ne s'affichent que dans l'application).
